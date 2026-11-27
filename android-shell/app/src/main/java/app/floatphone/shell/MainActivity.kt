@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
@@ -82,6 +83,21 @@ class MainActivity : AppCompatActivity() {
         else -> emptyList()
     }
 
+    /**
+     * 视频选择优先走相册：Android 13+ 用系统相册选择器（只列视频），
+     * 低版本用 MediaStore.ACTION_PICK 直接打开图库的视频列表。
+     * 没有可用 App 时返回 null，由调用方回落到文件选择器。
+     */
+    private fun buildVideoGalleryIntent(): Intent? = runCatching {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Intent(MediaStore.ACTION_PICK_IMAGES).setType("video/*")
+        } else {
+            Intent(Intent.ACTION_PICK, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+        }
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (intent.resolveActivity(packageManager) == null) null else intent
+    }.getOrNull()
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -143,8 +159,21 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 filePathCallback?.onReceiveValue(emptyArray())
                 filePathCallback = callback
+                // 网页里的「选择本地视频」用 <input type="file" accept="video/*">，系统
+                // 默认只会拉起文件管理器，相册里的视频不好找。这里对视频类型优先给
+                // 「相册 / 图库」入口，并把原来的文件选择器作为备选一起放进系统选择器。
+                val fallbackIntent = params.createIntent()
+                val wantsVideo = params.acceptTypes.any { it.startsWith("video/") }
+                val galleryIntent = if (wantsVideo) buildVideoGalleryIntent() else null
+                val intent = if (galleryIntent != null) {
+                    Intent.createChooser(galleryIntent, "选择视频").apply {
+                        putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(fallbackIntent))
+                    }
+                } else {
+                    fallbackIntent
+                }
                 return runCatching {
-                    fileChooserLauncher.launch(params.createIntent()); true
+                    fileChooserLauncher.launch(intent); true
                 }.getOrElse {
                     filePathCallback = null; false
                 }
