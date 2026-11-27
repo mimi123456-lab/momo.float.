@@ -905,12 +905,16 @@ export function WatchTogetherApp({ onClose, onNotice, initialUrl }: Props) {
     // 需要逐个尝试时先列步骤：直链/可直接嵌入的链接不走解析，直接给播放器。
     const plan: { key: string; label: string; state: "pending" | "active" | "ok" | "fail" | "skip"; detail?: string }[] = [];
     const platformBlocked = parsed.platform === "kuaishou";
+    // 默认回环地址（Termux 默认值）：多数用户没启动服务，探测失败属于预期，
+    // 不要再弹「本地解析服务失败」的提示，静默跳过后继续走站内解析。
+    const loopbackEndpoint = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?\/?$/i.test(endpoint);
     const localEligible = Boolean(endpoint) && !parsed.nativeVideo && !platformBlocked;
     if (!parsed.nativeVideo && !platformBlocked) {
       // 用户选择：配置了本地解析就优先本地，官方播放器/短链只做兜底。
       // 本地直连流才能让 AI 截帧；官方 iframe 跨域读不到画面。
-      if (localEligible) plan.push({ key: "local", label: "本地解析服务（优先）", state: "pending" });
+      // 小红书/抖音优先站内解析（零配置）；本地解析服务（Termux）只作为可选的补充手段。
       if (parsed.platform === "xiaohongshu" || parsed.platform === "douyin") plan.push({ key: "builtin", label: "站内解析（下载到本机缓存）", state: "pending" });
+      if (localEligible) plan.push({ key: "local", label: "本地解析服务（可选的 Termux 服务）", state: "pending" });
       if (parsed.platform === "bilibili" && parsed.url.includes("b23.tv")) plan.push({ key: "shortlink", label: "把短链接换算成 B 站播放器", state: "pending" });
     }
     if (parsed.platform === "kuaishou") {
@@ -1022,7 +1026,7 @@ export function WatchTogetherApp({ onClose, onNotice, initialUrl }: Props) {
           const health = await fetch(baseUrl + "/health", { headers: localResolverToken.trim() ? { "X-Resolver-Token": localResolverToken.trim() } : {}, cache: "no-store", signal: AbortSignal.timeout(8000) });
           if (!health.ok) throw new Error("HTTP " + health.status);
         } catch {
-          throw new Error("本地解析服务不可达（8 秒探活失败）；请确认 Termux 服务已启动，或暂时关闭本地解析地址");
+          throw new Error("本机解析服务未启动（Termux 没开时可忽略）");
         }
         setLocalResolverStatus("正在下载到本地缓存…");
         setResolverState({ state: "resolving", message: "正在下载到本地缓存…" });
@@ -1055,11 +1059,12 @@ export function WatchTogetherApp({ onClose, onNotice, initialUrl }: Props) {
       } catch (error) {
         if (seq !== openVideoSeqRef.current) return;
         const message = error instanceof Error ? error.message : "本地解析服务连接失败";
-        setLocalResolverStatus("本地解析失败：" + message);
+        setLocalResolverStatus("本地解析不可用：" + message);
         setResolverState({ state: "failed", message });
         setTarget(parsed);
         markStep("local", "fail", message.slice(0, 40));
-        onNotice?.("本地解析服务失败：" + message + "；继续尝试 APK 内置解析。");
+        // 回环默认地址没启动服务是常态，静默跳过，避免每次都弹「服务没启动」吓到人。
+        if (!loopbackEndpoint) onNotice?.("本地解析服务失败：" + message + "；继续尝试 APK 内置解析。");
       }
     }
     // b23.tv 短链接：分享页不能作为 iframe 兜底（顶栏截断/整页空白）。解析服务
