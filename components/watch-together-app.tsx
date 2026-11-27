@@ -967,6 +967,31 @@ export function WatchTogetherApp({ onClose, onNotice, initialUrl }: Props) {
       } catch (error) {
         if (seq !== openVideoSeqRef.current) return;
         const message = error instanceof Error ? error.message : "站内解析失败";
+        // 小红书兜底：复用聊天链接解析（含 MCP），拿到真实笔记正文；视频笔记若返回直链则直接播放。
+        if (parsed.platform === "xiaohongshu") {
+          try {
+            const fallbackRes = await fetch(`/api/link-parse?url=${encodeURIComponent(parsed.url)}`, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+            const data = await fallbackRes.json() as { ok?: boolean; title?: string; desc?: string; author?: string; images?: string[]; video?: string };
+            if (seq !== openVideoSeqRef.current) return;
+            if (fallbackRes.ok && data.ok && (Boolean(data.desc) || Boolean(data.title) || (data.images?.length ?? 0) > 0 || Boolean(data.video))) {
+              if (data.video && /^https?:\/\//.test(data.video)) {
+                setTarget({ ...parsed, embedUrl: null, supported: true, nativeVideo: true, nativeVideoUrl: data.video });
+                setResolverState({ state: "ok", message: "已取得小红书视频直链。" });
+                markStep("builtin", "ok", "视频直链");
+                onNotice?.("已通过小红书解析取得视频，正在播放。");
+              } else {
+                setTarget({ ...parsed, embedUrl: null, supported: true, note: { title: data.title, desc: data.desc, images: data.images, author: data.author } });
+                setVideoTitle(data.title || "小红书笔记");
+                setResolverState({ state: "ok", message: "图文笔记" });
+                markStep("builtin", "ok", "图文笔记");
+                onNotice?.("已读取这篇小红书笔记，点「讨论情节」就能让她聊聊。");
+              }
+              setResolveSettled(true);
+              setWatching(true);
+              return;
+            }
+          } catch { /* 继续走失败提示 */ }
+        }
         setResolverState({ state: "failed", message });
         setLocalResolverStatus("站内解析失败：" + message);
         markStep("builtin", "fail", message.slice(0, 40));

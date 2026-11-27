@@ -100,6 +100,12 @@ export async function expandShortLink(url: string): Promise<string> {
   let host = "";
   try { host = new URL(url).hostname.toLowerCase().replace(/^www\./, ""); } catch { return url; }
   if (!shortHosts.has(host)) return url;
+  const isContentHost = (value: string): boolean => {
+    try {
+      const finalHost = new URL(value).hostname.toLowerCase().replace(/^www\./, "");
+      return finalHost.endsWith("xiaohongshu.com") || finalHost.endsWith("douyin.com") || finalHost.endsWith("iesdouyin.com");
+    } catch { return false; }
+  };
   let current = url;
   for (let hop = 0; hop < 5; hop += 1) {
     const res = await fetch(current, {
@@ -114,8 +120,24 @@ export async function expandShortLink(url: string): Promise<string> {
     }
     break;
   }
-  const finalHost = new URL(current).hostname.toLowerCase().replace(/^www\./, "");
-  if (finalHost.endsWith("xiaohongshu.com") || finalHost.endsWith("douyin.com") || finalHost.endsWith("iesdouyin.com")) return current;
+  if (isContentHost(current)) return current;
+  // 部分短链返回 200 + JS/meta 跳转，不给 Location 头：自动跟随一次，再解析落地页里的跳转地址。
+  try {
+    const followed = await fetch(url, {
+      method: "GET", redirect: "follow",
+      headers: { "User-Agent": MOBILE_UA },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (isContentHost(followed.url)) return followed.url;
+    const html = await followed.text();
+    const meta = /<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url=([^"'>\s]+)/i.exec(html)?.[1];
+    const js = /(?:location\.(?:href|replace\s*\(\s*)["'])(https?:(?:\\\/|\/)[^"'\s]+)/i.exec(html)?.[1];
+    const candidate = (meta || js || "")
+      .replace(/&amp;/g, "&")
+      .replace(/\\u002F/gi, "/")
+      .replace(/\\\//g, "/");
+    if (candidate && isContentHost(candidate)) return candidate;
+  } catch { /* 保持原链接，交给上层报错 */ }
   return url;
 }
 
