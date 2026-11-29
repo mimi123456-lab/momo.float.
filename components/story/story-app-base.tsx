@@ -1417,6 +1417,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
   }
 
   function handleStorySessionUpdate(sessionId: string, updates: Partial<StorySession>) {
+    const wasIncluded = Boolean(loadStorySessions().find((item) => item.id === sessionId)?.includedInMemoryAt);
     const next = updateStorySession(sessionId, updates);
     if (!next) return;
     if (next.id === activeSessionId) {
@@ -1424,6 +1425,10 @@ export function StoryApp({ onClose }: StoryAppProps) {
       setContextExcludedTagsDraft(next.contextExcludedTags ?? "think,thinking,story_theater");
     }
     setStorageVersion((value) => value + 1);
+    // 目录里的「结束并加入记忆」只标记了时间戳，这里补上真正的长期记忆写入。
+    if (updates.includedInMemoryAt && !wasIncluded) {
+      void writeStorySessionToMemory(sessionId, next.characterId || activeCharacterId);
+    }
   }
 
   function cleanStoryTextForExport(text: string): string {
@@ -1511,22 +1516,16 @@ export function StoryApp({ onClose }: StoryAppProps) {
     alert(`已合并 ${result.mergedSessionIds.length} 条分线、${result.copiedMessageCount} 条剧情消息${deleteSources ? "，原分线已删除" : ""}${result.skippedSessionIds.length ? `；跳过 ${result.skippedSessionIds.length} 条不可合并的剧情` : ""}。`);
   }
 
-  // 结束当前剧情：标记结束 + 把这段剧情并入角色长期记忆 + 返回剧情主页（不自动进入下一个剧情）。
-  async function handleEndStoryAndReturnHome() {
-    if (!currentSession || !activeCharacterId) return;
-    const now = new Date().toISOString();
-    const endedSessionId = currentSession.id;
-    updateStorySession(endedSessionId, { endedAt: now, includedInMemoryAt: now });
-    setQuickStoryOpen(false);
-    setSettingsAsHome(true);
-    setSettingsOpen(true);
-    setStorageVersion((value) => value + 1);
+  // 把刚结束的剧情写入长期记忆；失败时明确提示，避免静默吞错。
+  async function writeStorySessionToMemory(sessionId: string, characterId: string) {
+    if (!characterId) return;
+    const characterName = loadCharacters().find((item) => item.id === characterId)?.name || storyDisplayName;
     try {
-      incrementEventCounter(activeCharacterId);
+      incrementEventCounter(characterId);
       // 支线/分线的消息常常没有 storySummary（预设没配摘要标签），普通投影会直接跳过它们，
       // 导致长期记忆一直生成不出来。这里显式要求把刚结束的会话原文纳入本次总结。
-      const result = await runSummarizationPipeline(activeCharacterId, storyDisplayName, {
-        ensureUnmemorizedStorySessionIds: [endedSessionId],
+      const result = await runSummarizationPipeline(characterId, characterName, {
+        ensureUnmemorizedStorySessionIds: [sessionId],
       });
       if (!result.success) {
         window.alert(`剧情已结束，但没有写入长期记忆：${result.error || "未知原因"}\n\n这段剧情仍保留在短期记忆里，可在「记忆库 → 短期记忆」里手动总结。`);
@@ -1535,6 +1534,20 @@ export function StoryApp({ onClose }: StoryAppProps) {
       window.alert(`剧情已结束，但记忆总结失败：${error instanceof Error ? error.message : String(error)}`);
     }
     setStorageVersion((value) => value + 1);
+  }
+
+  // 结束当前剧情：标记结束 + 把这段剧情并入角色长期记忆 + 返回剧情主页（不自动进入下一个剧情）。
+  async function handleEndStoryAndReturnHome() {
+    if (!currentSession || !activeCharacterId) return;
+    const now = new Date().toISOString();
+    const endedSessionId = currentSession.id;
+    const endedCharacterId = currentSession.characterId || activeCharacterId;
+    updateStorySession(endedSessionId, { endedAt: now, includedInMemoryAt: now });
+    setQuickStoryOpen(false);
+    setSettingsAsHome(true);
+    setSettingsOpen(true);
+    setStorageVersion((value) => value + 1);
+    await writeStorySessionToMemory(endedSessionId, endedCharacterId);
   }
 
   function handleQuickStoryCreate() {
