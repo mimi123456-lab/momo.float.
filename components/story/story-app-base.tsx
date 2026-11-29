@@ -1515,15 +1515,24 @@ export function StoryApp({ onClose }: StoryAppProps) {
   async function handleEndStoryAndReturnHome() {
     if (!currentSession || !activeCharacterId) return;
     const now = new Date().toISOString();
-    updateStorySession(currentSession.id, { endedAt: now, includedInMemoryAt: now });
+    const endedSessionId = currentSession.id;
+    updateStorySession(endedSessionId, { endedAt: now, includedInMemoryAt: now });
     setQuickStoryOpen(false);
     setSettingsAsHome(true);
     setSettingsOpen(true);
+    setStorageVersion((value) => value + 1);
     try {
       incrementEventCounter(activeCharacterId);
-      await runSummarizationPipeline(activeCharacterId, storyDisplayName);
-    } catch {
-      /* 记忆总结失败（未配置总结 API 等）不阻塞返回主页 */
+      // 支线/分线的消息常常没有 storySummary（预设没配摘要标签），普通投影会直接跳过它们，
+      // 导致长期记忆一直生成不出来。这里显式要求把刚结束的会话原文纳入本次总结。
+      const result = await runSummarizationPipeline(activeCharacterId, storyDisplayName, {
+        ensureUnmemorizedStorySessionIds: [endedSessionId],
+      });
+      if (!result.success) {
+        window.alert(`剧情已结束，但没有写入长期记忆：${result.error || "未知原因"}\n\n这段剧情仍保留在短期记忆里，可在「记忆库 → 短期记忆」里手动总结。`);
+      }
+    } catch (error) {
+      window.alert(`剧情已结束，但记忆总结失败：${error instanceof Error ? error.message : String(error)}`);
     }
     setStorageVersion((value) => value + 1);
   }

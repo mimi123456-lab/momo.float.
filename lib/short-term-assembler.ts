@@ -183,6 +183,8 @@ function* assembleNativeTimeline(
         signal?: AbortSignal;
         timeAware?: boolean;
         promptTimestampOptions?: PromptTimestampOptions;
+        /** 指定剧情会话：即使消息没有 storySummary 也投影原文（结束剧情写入长期记忆时使用）。 */
+        ensureUnmemorizedStorySessionIds?: string[];
     }
 ): Generator<void, NativeTimelineEntry[], void> {
     const entries: NativeTimelineEntry[] = [];
@@ -568,6 +570,7 @@ function* assembleNativeTimeline(
         afterTimestamp: options?.afterTimestamp,
         userName,
         charName,
+        ensureUnmemorizedSessionIds: options?.ensureUnmemorizedStorySessionIds,
     });
     for (const storyEntry of storyEntries) {
         if (++processedMessages % 100 === 0) yield;

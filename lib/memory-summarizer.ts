@@ -61,6 +61,12 @@ export async function runSummarizationPipeline(
         force?: boolean;
         /** 手动指定总结起点（覆盖进度水位线）；force 为真时忽略 */
         sinceTimestamp?: string;
+        /**
+         * 这部分剧情会话即使没有 storySummary 也要把原文纳入总结。
+         * 用于「结束剧情」：预设未配置摘要标签时，剧情消息永远不会被投影，
+         * 长期记忆就一直生成不出来。
+         */
+        ensureUnmemorizedStorySessionIds?: string[];
     }
 ): Promise<{ success: boolean; error?: string }> {
     const config = loadMemoryConfig();
@@ -79,13 +85,26 @@ export async function runSummarizationPipeline(
     // 进度水位线取「过滤后」最后一条的时间，因此关掉的来源不会把水位线推过头，
     // 但已被水位线越过的内容重新打开后也不会回补——这一点在设置里已注明。
     const allEntries = filterTimelineByAllowedSources(
-        loadNativeTimeline(characterId, afterTimestamp ? { afterTimestamp } : undefined),
+        loadNativeTimeline(characterId, {
+            ...(afterTimestamp ? { afterTimestamp } : {}),
+            ...(options?.ensureUnmemorizedStorySessionIds?.length
+                ? { ensureUnmemorizedStorySessionIds: options.ensureUnmemorizedStorySessionIds }
+                : {}),
+        }),
         config.shortTermAllowedSources,
     );
 
+    // 自动总结需要至少 4 条事件，避免产出碎片记忆；
+    // 但「结束剧情」是用户明确的写入动作，即使只有一两条也要尝试。
+    const explicitStoryEnd = Boolean(options?.ensureUnmemorizedStorySessionIds?.length);
     if (allEntries.length < 4) {
-        if (!options?.force) resetEventCounter(characterId);
-        return { success: false, error: allEntries.length === 0 ? "没有可总结的事件" : "事件不足 4 条" };
+        if (!explicitStoryEnd) {
+            if (!options?.force) resetEventCounter(characterId);
+            return { success: false, error: allEntries.length === 0 ? "没有可总结的事件" : "事件不足 4 条" };
+        }
+        if (allEntries.length === 0) {
+            return { success: false, error: "这段剧情没有可总结的内容" };
+        }
     }
 
     const formatted = formatTimelineForSummarization(allEntries);

@@ -1101,8 +1101,20 @@ function stripStoryScanExcludedContent(text: string, excludedTags?: string): str
 
 export function loadStoryProjectionEntries(
   characterId: string,
-  options?: { afterTimestamp?: string; userName?: string; charName?: string; includeUnmemorized?: boolean }
+  options?: {
+    afterTimestamp?: string;
+    userName?: string;
+    charName?: string;
+    includeUnmemorized?: boolean;
+    /**
+     * 指定会话：即使消息没有 storySummary（未配置总结标签等），也把它作为原文投影出来。
+     * 仍然套用 afterTimestamp，避免把已总结过的旧内容重复入库；
+     * 但没有 storySummary 的消息本来就不可能进过长期记忆，所以不受水位线限制。
+     */
+    ensureUnmemorizedSessionIds?: string[];
+  }
 ): StoryProjectionEntry[] {
+  const ensuredSessionIds = new Set(options?.ensureUnmemorizedSessionIds ?? []);
   const sessions = _sessionsCache.filter((item) => {
     const participants = item.participantIds?.length ? item.participantIds : [item.characterId];
     if (!participants.includes(characterId)) return false;
@@ -1122,19 +1134,23 @@ export function loadStoryProjectionEntries(
   for (let i = 0; i < messages.length; i++) {
     const current = messages[i];
     if (current.role !== "assistant") continue;
-    if (options?.afterTimestamp && current.createdAt <= options.afterTimestamp) continue;
+    const ensureRaw = ensuredSessionIds.has(current.sessionId);
+    // 明确要求纳入的会话里，没有摘要的消息从未进过长期记忆，不应被水位线挡掉。
+    const bypassWatermark = ensureRaw && !current.storySummary;
+    if (options?.afterTimestamp && current.createdAt <= options.afterTimestamp && !bypassWatermark) continue;
 
-    if (!current.storySummary && !options?.includeUnmemorized) continue;
+    const includeRaw = Boolean(options?.includeUnmemorized) || ensureRaw;
+    if (!current.storySummary && !includeRaw) continue;
     const sourceText = current.storySummary || current.rawContent;
-    const summaryText = compactProjectionText(options?.includeUnmemorized ? stripStoryScanExcludedContent(sourceText, sessionById.get(current.sessionId)?.contextExcludedTags) : sourceText, options?.includeUnmemorized ? 100000 : 500);
+    const summaryText = compactProjectionText(includeRaw ? stripStoryScanExcludedContent(sourceText, sessionById.get(current.sessionId)?.contextExcludedTags) : sourceText, includeRaw ? 100000 : 500);
     if (!summaryText) continue;
 
     const ts = formatChatTimestamp(current.createdAt);
     projections.push({
       id: `story_projection_${current.id}`,
       timestamp: current.createdAt,
-      content: `[事件 ${ts}] ${options?.includeUnmemorized ? `【${sessionLabels.get(current.sessionId) || "剧情"}】` : ""}${summaryText}`,
-      ...(options?.includeUnmemorized ? { sourceLabel: sessionLabels.get(current.sessionId) } : {}),
+      content: `[事件 ${ts}] ${includeRaw ? `【${sessionLabels.get(current.sessionId) || "剧情"}】` : ""}${summaryText}`,
+      ...(includeRaw ? { sourceLabel: sessionLabels.get(current.sessionId) } : {}),
     });
   }
 
