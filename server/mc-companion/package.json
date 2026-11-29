@@ -1,0 +1,19 @@
+{
+  "name": "momo-mc-companion",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minecraft AI 队友（M1）：进服、跟随、聊天、状态面板",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "mineflayer": "^4.20.1",
+    "mineflayer-pathfinder": "^2.4.5",
+    "ws": "^8.18.0"
+  }
+}

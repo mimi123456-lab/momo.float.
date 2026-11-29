@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI 队友 · 我的世界</title>
+<style>
+    :root {
+        --bg: #0f1115;
+        --card: #171a21;
+        --line: #262b36;
+        --text: #e8ecf3;
+        --muted: #8d96a8;
+        --green: #46d18a;
+        --red: #ef5f6b;
+        --accent: #6ea8fe;
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(1200px 600px at 50% -10%, #1b2230 0%, var(--bg) 60%);
+        color: var(--text);
+        font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 18px;
+        border-bottom: 1px solid var(--line);
+        position: sticky;
+        top: 0;
+        background: rgba(15, 17, 21, 0.9);
+        backdrop-filter: blur(8px);
+        z-index: 2;
+    }
+    header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); }
+    .dot.on { background: var(--green); box-shadow: 0 0 10px rgba(70, 209, 138, 0.7); }
+    .spacer { flex: 1; }
+    .muted { color: var(--muted); }
+    main { padding: 16px; max-width: 920px; margin: 0 auto; display: grid; gap: 14px; }
+    .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px 14px;
+    }
+    .card .label { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+    .card .value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .panel {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 14px;
+        min-height: 120px;
+    }
+    .panel h2 { margin: 0 0 10px; font-size: 13px; color: var(--muted); font-weight: 500; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+        background: #1f2430;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 12px;
+        color: var(--text);
+    }
+    .log {
+        height: 220px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding-right: 4px;
+    }
+    .msg { font-size: 13px; word-break: break-word; }
+    .msg .who { color: var(--accent); font-weight: 600; margin-right: 6px; }
+    .msg.system { color: var(--muted); font-style: italic; }
+    form { display: flex; gap: 8px; margin-top: 10px; }
+    input[type="text"], input[type="password"] {
+        flex: 1;
+        min-width: 0;
+        background: #11141a;
+        border: 1px solid var(--line);
+        color: var(--text);
+        border-radius: 10px;
+        padding: 10px 12px;
+        font: inherit;
+        outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    button {
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 14px;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        background: #232a36;
+        color: var(--text);
+    }
+    button:hover { background: #2c3442; }
+    button.primary { background: var(--accent); color: #0c1119; }
+    button.danger { background: #3a2026; color: #ff9aa3; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .footer { text-align: center; color: var(--muted); font-size: 12px; padding: 4px 0 20px; }
+    @media (max-width: 680px) {
+        .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .row { grid-template-columns: 1fr; }
+    }
+</style>
+</head>
+<body>
+<header>
+    <span class="dot" id="dot"></span>
+    <h1><span id="charName">AI 队友</span> <span class="muted" id="connText">连接中…</span></h1>
+    <span class="spacer"></span>
+    <button id="reconnectBtn" title="重新连接">重连</button>
+</header>
+
+<main>
+    <section class="cards">
+        <div class="card"><div class="label">血量</div><div class="value" id="health">—</div></div>
+        <div class="card"><div class="label">饥饿</div><div class="value" id="food">—</div></div>
+        <div class="card"><div class="label">坐标</div><div class="value" id="position" style="font-size:14px">—</div></div>
+        <div class="card"><div class="label">跟随目标</div><div class="value" id="follow" style="font-size:14px">—</div></div>
+    </section>
+
+    <section class="row">
+        <div class="panel">
+            <h2>附近玩家</h2>
+            <div class="chips" id="nearby"><span class="muted">—</span></div>
+            <h2 style="margin-top:14px">背包</h2>
+            <div class="chips" id="inventory"><span class="muted">—</span></div>
+        </div>
+        <div class="panel">
+            <h2>动作</h2>
+            <div class="actions">
+                <button class="primary" data-action="follow">跟随我</button>
+                <button data-action="come">过来</button>
+                <button class="danger" data-action="stop">停下</button>
+                <button data-action="eat">吃东西</button>
+            </div>
+            <h2 style="margin-top:16px">以角色身份说话</h2>
+            <form id="sayForm">
+                <input type="text" id="sayInput" placeholder="直接发到游戏聊天框" maxlength="200" />
+                <button class="primary" type="submit">发送</button>
+            </form>
+        </div>
+    </section>
+
+    <section class="panel">
+        <h2>聊天 / 事件</h2>
+        <div class="log" id="log"></div>
+        <form id="talkForm">
+            <input type="text" id="talkInput" placeholder="对角色说一句话（会触发 AI 回复）" maxlength="200" />
+            <button class="primary" type="submit">对角色说</button>
+        </form>
+    </section>
+
+    <div class="footer">M1 · 进服 / 跟随 / 聊天 / 状态</div>
+</main>
+
+<script>
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    let token = params.get("token") || localStorage.getItem("mc-companion-token") || "";
+    if (params.get("token")) localStorage.setItem("mc-companion-token", params.get("token"));
+
+    function headers(extra) {
+        return Object.assign({ "Content-Type": "application/json" }, token ? { "X-Auth-Token": token } : {}, extra || {});
+    }
+
+    async function api(path, options) {
+        const response = await fetch(path, Object.assign({ headers: headers() }, options || {}));
+        if (response.status === 401) {
+            const input = prompt("这个面板需要访问令牌（AUTH_TOKEN）：");
+            if (input) {
+                token = input.trim();
+                localStorage.setItem("mc-companion-token", token);
+                return api(path, options);
+            }
+            throw new Error("未授权");
+        }
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）`);
+        return data;
+    }
+
+    function chip(text) {
+        const span = document.createElement("span");
+        span.className = "chip";
+        span.textContent = text;
+        return span;
+    }
+
+    function renderChips(container, items, emptyText) {
+        container.innerHTML = "";
+        if (!items || !items.length) {
+            const span = document.createElement("span");
+            span.className = "muted";
+            span.textContent = emptyText;
+            container.appendChild(span);
+            return;
+        }
+        items.forEach(item => container.appendChild(chip(item)));
+    }
+
+    function appendLog(entry, system) {
+        const log = $("log");
+        const row = document.createElement("div");
+        row.className = "msg" + (system ? " system" : "");
+        if (!system) {
+            const who = document.createElement("span");
+            who.className = "who";
+            who.textContent = entry.username;
+            row.appendChild(who);
+        }
+        const text = document.createElement("span");
+        text.textContent = system ? entry.message : entry.message;
+        row.appendChild(text);
+        log.appendChild(row);
+        while (log.children.length > 200) log.removeChild(log.firstChild);
+        log.scrollTop = log.scrollHeight;
+    }
+
+    function renderState(state) {
+        $("dot").classList.toggle("on", Boolean(state.connected));
+        $("connText").textContent = state.connected ? "已连接" : "未连接";
+        $("charName").textContent = state.characterName || "AI 队友";
+        $("health").textContent = state.health == null ? "—" : state.health + " / 20";
+        $("food").textContent = state.food == null ? "—" : state.food + " / 20";
+        $("position").textContent = state.position ? `${state.position.x}, ${state.position.y}, ${state.position.z}` : "—";
+        $("follow").textContent = state.followTarget || "—";
+        renderChips($("nearby"), state.nearby, "暂无其他玩家");
+        renderChips($("inventory"), state.inventory, "背包是空的");
+        if (state.lastError) $("connText").textContent = state.lastError;
+    }
+
+    async function refresh() {
+        try {
+            renderState(await api("/api/state"));
+        } catch (error) {
+            $("connText").textContent = error.message;
+        }
+    }
+
+    let socket = null;
+    function connectSocket() {
+        if (socket) { try { socket.close(); } catch {} }
+        const scheme = location.protocol === "https:" ? "wss" : "ws";
+        socket = new WebSocket(`${scheme}://${location.host}/ws${token ? "?token=" + encodeURIComponent(token) : ""}`);
+        socket.onmessage = (event) => {
+            let payload;
+            try { payload = JSON.parse(event.data); } catch { return; }
+            if (payload.type === "state") renderState(payload.data);
+            else if (payload.type === "chat") appendLog(payload.data, false);
+            else if (payload.type === "system") appendLog(payload.data, true);
+        };
+        socket.onclose = () => {
+            renderState({ connected: false, characterName: $("charName").textContent, nearby: [], inventory: [] });
+            setTimeout(connectSocket, 3000);
+        };
+    }
+
+    document.querySelectorAll("button[data-action]").forEach(button => {
+        button.addEventListener("click", async () => {
+            try {
+                await api("/api/action", { method: "POST", body: JSON.stringify({ type: button.dataset.action }) });
+            } catch (error) {
+                alert(error.message);
+            }
+        });
+    });
+
+    $("sayForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const input = $("sayInput");
+        const text = input.value.trim();
+        if (!text) return;
+        try {
+            await api("/api/say", { method: "POST", body: JSON.stringify({ text }) });
+            input.value = "";
+        } catch (error) {
+            alert(error.message);
+        }
+    });
+
+    $("talkForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const input = $("talkInput");
+        const text = input.value.trim();
+        if (!text) return;
+        try {
+            await api("/api/talk", { method: "POST", body: JSON.stringify({ text }) });
+            input.value = "";
+        } catch (error) {
+            alert(error.message);
+        }
+    });
+
+    $("reconnectBtn").addEventListener("click", async () => {
+        try {
+            await api("/api/connect", { method: "POST", body: "{}" });
+        } catch (error) {
+            alert(error.message);
+        }
+    });
+
+    refresh();
+    connectSocket();
+    setInterval(refresh, 10000);
+</script>
+</body>
+</html>
