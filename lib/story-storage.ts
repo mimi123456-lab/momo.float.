@@ -1134,15 +1134,24 @@ export function loadStoryProjectionEntries(
   for (let i = 0; i < messages.length; i++) {
     const current = messages[i];
     if (current.role !== "assistant") continue;
-    const ensureRaw = ensuredSessionIds.has(current.sessionId);
+    const session = sessionById.get(current.sessionId);
+    const ensured = ensuredSessionIds.has(current.sessionId);
+    // 会话已被明确标记「加入记忆」（结束剧情）后，没有摘要的消息也应作为原文进入记忆库，
+    // 否则预设没配摘要标签时，整段支线在短期/长期记忆里都看不到。
+    const includedForMemory = Boolean(session?.includedInMemoryAt);
+    const rawForMemory = includedForMemory && !current.storySummary;
+    const ensureRaw = ensured || rawForMemory;
     // 明确要求纳入的会话里，没有摘要的消息从未进过长期记忆，不应被水位线挡掉。
-    const bypassWatermark = ensureRaw && !current.storySummary;
+    const bypassWatermark = ensured && !current.storySummary;
     if (options?.afterTimestamp && current.createdAt <= options.afterTimestamp && !bypassWatermark) continue;
 
     const includeRaw = Boolean(options?.includeUnmemorized) || ensureRaw;
     if (!current.storySummary && !includeRaw) continue;
     const sourceText = current.storySummary || current.rawContent;
-    const summaryText = compactProjectionText(includeRaw ? stripStoryScanExcludedContent(sourceText, sessionById.get(current.sessionId)?.contextExcludedTags) : sourceText, includeRaw ? 100000 : 500);
+    // 显式纳入（扫描/结束剧情）保留全文用于总结；仅因「已加入记忆」而投影的原文做长度裁剪，
+    // 避免过长的历史剧情撑爆短期记忆和提示词预算。
+    const maxLen = options?.includeUnmemorized || ensured ? 100000 : rawForMemory ? 1600 : 500;
+    const summaryText = compactProjectionText(includeRaw ? stripStoryScanExcludedContent(sourceText, session?.contextExcludedTags) : sourceText, maxLen);
     if (!summaryText) continue;
 
     const ts = formatChatTimestamp(current.createdAt);
