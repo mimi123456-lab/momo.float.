@@ -449,7 +449,25 @@ function parseMap(mapKey){
       else if(c==='A'||c==='B') sites.push({id:c,x:x+0.5,y:y+0.5,r:1.5});
     }
   }
-  return { name:m.name, emoji:m.emoji, grid, W, H, walls, playerSpawn, enemySpawn, sites };
+  // 给墙分区域类型（影响渲染颜色）
+  walls.forEach(w=>{
+    let type = "mid";
+    // 外墙（地图边缘）
+    if(w.x===0||w.y===0||w.x===W-1||w.y===H-1) type = "edge";
+    // 靠近 site
+    sites.forEach(s=>{
+      if(Math.hypot(w.x-(s.x-0.5), w.y-(s.y-0.5)) < 4) type = "site";
+    });
+    // 角落（墙的两端有空地）
+    const hasFloor = (dx,dy)=>{ const c=grid[w.y+dy]?.[w.x+dx]; return c===undefined?false:c!=='#'; };
+    if((hasFloor(-1,0)&&hasFloor(0,-1))||(hasFloor(1,0)&&hasFloor(0,1))||(hasFloor(1,0)&&hasFloor(0,-1))||(hasFloor(-1,0)&&hasFloor(0,1)))
+      if(type==="mid") type="corner";
+    w.type = type;
+  });
+  // 快速查找表
+  const wallByXY = {};
+  walls.forEach(w=>wallByXY[w.x+","+w.y] = w);
+  return { name:m.name, emoji:m.emoji, grid, W, H, walls, wallByXY, playerSpawn, enemySpawn, sites };
 }
 function isWall(s,gx,gy){
   if(gx<0||gy<0||gx>=s.map.W||gy>=s.map.H) return true;
@@ -676,9 +694,52 @@ function render(){
   const skyGrad = ctx.createLinearGradient(0,0,0,H/2);
   skyGrad.addColorStop(0, "#0a0f1a"); skyGrad.addColorStop(1, "#1a2540");
   ctx.fillStyle = skyGrad; ctx.fillRect(0,0,W,H/2);
-  ctx.fillStyle = "#2a1f16"; ctx.fillRect(0,H/2,W,H/2);
   if(!state) return;
   const p = state.player;
+
+  // 地板基色（按最近 site 选冷暖）
+  let floorBase = "#2a2636";
+  if(state.map.sites.length){
+    const d = Math.min(...state.map.sites.map(s=>Math.hypot(p.x-s.x, p.y-s.y)));
+    floorBase = d < 6 ? "#3a2a25" : d < 14 ? "#232a38" : "#2a2636";
+  }
+  ctx.fillStyle = floorBase; ctx.fillRect(0,H/2,W,H/2);
+
+  // ═══ 地板透视格线（横线 + 放射竖线） ═══
+  const numHoriz = 20;
+  for(let i=1;i<=numHoriz;i++){
+    const y = H - (i * (H/2) / numHoriz);
+    if(y <= H/2 || y >= H-1) continue;
+    const perpDist = (H/2) / Math.max(0.1, y - H/2);
+    const alpha = Math.max(0.05, 0.32 - perpDist*0.025);
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    ctx.fillRect(0, Math.floor(y), W, 1);
+  }
+  const numVert = 10;
+  for(let i=0;i<=numVert;i++){
+    const a = p.angle - FOV/2 + FOV * i/numVert;
+    const dx = Math.cos(a), dy = Math.sin(a);
+    let gx = Math.floor(p.x), gy = Math.floor(p.y);
+    const stepX = Math.abs(1/(dx||0.001)), stepY = Math.abs(1/(dy||0.001));
+    const dirX = dx>0?1:-1, dirY = dy>0?1:-1;
+    let sideX, sideY;
+    if(dx>0) sideX = (gx+1 - p.x)*stepX; else sideX = (p.x - gx)*stepX;
+    if(dy>0) sideY = (gy+1 - p.y)*stepY; else sideY = (p.y - gy)*stepY;
+    let traveled = 0;
+    for(let step=0; step<30 && traveled<25; step++){
+      if(sideX < sideY){ sideX += stepX; gx += dirX; traveled = sideX; }
+      else { sideY += stepY; gy += dirY; traveled = sideY; }
+      const perpDist = traveled * Math.cos(a - p.angle);
+      if(perpDist < 0.1 || isWall(state, gx, gy)) break;
+      const yy = H/2 + (H/2) / Math.max(0.2, perpDist);
+      if(yy < H/2 || yy > H) break;
+      const tangentA = Math.tan(a - p.angle);
+      const x = W/2 + tangentA * (yy - H/2);
+      const alpha = Math.max(0.06, 0.35 - perpDist*0.03);
+      ctx.fillStyle = `rgba(220,220,220,${alpha})`;
+      ctx.fillRect(x-0.5, yy, 2, 2);
+    }
+  }
 
   // ═══ Raycasting 墙 ═══
   const rays = NUM_RAYS, zbuffer = new Array(rays).fill(Infinity);
@@ -701,12 +762,53 @@ function render(){
     const corrected = t * Math.cos(rayAngle - p.angle);
     const wallH = H / Math.max(0.01, corrected);
     const top = H/2 - wallH/2;
-    const shade = Math.max(0.2, 1 - corrected/15);
-    let r=140, g=140, b=160;
-    if(state.tempWalls && state.tempWalls.some(tw=>tw.gx===mapX&&tw.gy===mapY)){ r=60; g=180; b=255; } // 贤者冰墙蓝
-    if(side===0){ r*=0.7; g*=0.7; b*=0.7; }
+    const shade = Math.max(0.15, 1 - corrected/15);
+    // ═══ 按墙 type 选颜色（区域美化） ═══
+    let wallType = state.map.wallByXY?.[mapX+","+mapY]?.type || "mid";
+    let r,g,b;
+    if(state.tempWalls && state.tempWalls.some(tw=>tw.gx===mapX&&tw.gy===mapY)){
+      r=60; g=180; b=255; // 贤者冰墙蓝
+    } else if(wallType==="site"){
+      r=190; g=90;  b=70;  // site 附近红棕（战斗区域）
+    } else if(wallType==="edge"){
+      r=90;  g=88;  b=100; // 外墙深灰
+    } else if(wallType==="corner"){
+      r=180; g=150; b=110; // 角落米色
+    } else {
+      r=100; g=115; b=140; // 中路灰蓝
+    }
+    // side=0 (X 轴碰撞) 更暗
+    if(side===0){ r*=0.72; g*=0.72; b*=0.72; }
     ctx.fillStyle = `rgb(${Math.floor(r*shade)},${Math.floor(g*shade)},${Math.floor(b*shade)})`;
     ctx.fillRect(i*WALL_STRIPE_W, top, WALL_STRIPE_W+1, wallH);
+
+    // ═══ 近处墙加竖缝纹理（程序化砖墙） ═══
+    if(corrected < 8 && WALL_STRIPE_W >= 1.5){
+      // 计算这个 stripe 在墙格内的横向位置（0~1）
+      const wallSize = 1;
+      let frac;
+      if(side===0){ // X 碰撞，用 y 取小数
+        frac = (p.y + corrected*Math.sin(rayAngle)) % wallSize;
+      } else {       // Y 碰撞，用 x 取小数
+        frac = (p.x + corrected*Math.cos(rayAngle)) % wallSize;
+      }
+      if(frac<0) frac += 1;
+      // 竖缝：每 0.25 格宽一条深色线（4 块砖 + 缝）
+      const brickW = 0.25;
+      const seamX = frac % brickW;
+      const isSeam = seamX < 0.025 || seamX > brickW - 0.025;
+      if(isSeam){
+        const seamCol = wallType==="site" ? [120,50,40] : wallType==="edge" ? [50,48,55] : wallType==="corner" ? [120,100,70] : [60,72,92];
+        ctx.fillStyle = `rgba(${seamCol[0]},${seamCol[1]},${seamCol[2]},${Math.min(1, shade*1.5)})`;
+        ctx.fillRect(i*WALL_STRIPE_W, top, WALL_STRIPE_W+1, wallH);
+      }
+      // 近处再补一条顶部高光（让墙有厚度感）
+      if(corrected < 5 && !isSeam){
+        const hlCol = wallType==="site" ? [220,140,120] : wallType==="mid" ? [150,165,190] : [200,175,135];
+        ctx.fillStyle = `rgba(${hlCol[0]},${hlCol[1]},${hlCol[2]},0.25)`;
+        ctx.fillRect(i*WALL_STRIPE_W, top, WALL_STRIPE_W+1, wallH*0.06);
+      }
+    }
   }
 
   // ═══ 烟雾（覆盖背景） ═══
@@ -786,38 +888,154 @@ function render(){
   updateHUD();
 }
 function drawChar(ctx,sx,sy,size,e,isAlly){
-  ctx.fillStyle=isAlly?"#3dd6ff":"#ff6b6b";
-  ctx.beginPath(); ctx.ellipse(sx+size/2, sy+size*0.72, size*0.1, size*0.2, 0, 0, Math.PI*2); ctx.fill();
-  ctx.fillStyle="#f0e0d0";
-  ctx.beginPath(); ctx.arc(sx+size/2, sy+size*0.35, size*0.11, 0, Math.PI*2); ctx.fill();
-  ctx.fillStyle="#333"; ctx.fillRect(sx+size*0.52, sy+size*0.55, size*0.2, size*0.04);
+  // ═══ 英雄专属颜色 + emoji（让每个角色有辨识度） ═══
+  const hero = HEROES[e.heroId] || { color:isAlly?"#3dd6ff":"#ff6b6b", emoji:"❓" };
+  const bodyColor = hero.color;
+  // 队友/敌人整体色调
+  const bodyFill = isAlly ? bodyColor : shadeColor(bodyColor, -25);
+  const strokeCol = isAlly ? "#7ee5f5" : "#ff9a9a";
+
+  // 阴影（脚底椭圆）
+  ctx.fillStyle = "rgba(0,0,0,.35)";
+  ctx.beginPath(); ctx.ellipse(sx+size/2, sy+size*0.88, size*0.16, size*0.05, 0, 0, Math.PI*2); ctx.fill();
+
+  // 身体（椭圆）
+  ctx.fillStyle = bodyFill;
+  ctx.strokeStyle = strokeCol;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(sx+size/2, sy+size*0.65, size*0.14, size*0.22, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+  // 头部（圆）
+  ctx.fillStyle = "#f0e0d0";
+  ctx.beginPath(); ctx.arc(sx+size/2, sy+size*0.32, size*0.13, 0, Math.PI*2); ctx.fill();
+  // 头发/头色
+  ctx.fillStyle = hero.color;
+  ctx.beginPath(); ctx.arc(sx+size/2, sy+size*0.26, size*0.13, Math.PI, 0); ctx.fill();
+  // 眼睛小亮点
+  ctx.fillStyle = "#2a2a2a";
+  ctx.fillRect(sx+size/2-size*0.04, sy+size*0.32, size*0.02, size*0.02);
+  ctx.fillRect(sx+size/2+size*0.02, sy+size*0.32, size*0.02, size*0.02);
+
+  // 武器（矩形）
+  ctx.fillStyle = "#1a2540";
+  ctx.fillRect(sx+size*0.58, sy+size*0.48, size*0.22, size*0.035);
+  ctx.fillStyle = "#2a3a5a";
+  ctx.fillRect(sx+size*0.585, sy+size*0.485, size*0.035, size*0.06);
+
+  // 头顶 HP 条
   if(e.hp<100){
-    ctx.fillStyle="#22c55e"; ctx.fillRect(sx+size*0.3, sy-size*0.1, size*0.4*(e.hp/100), size*0.04);
-    ctx.strokeStyle="#000"; ctx.strokeRect(sx+size*0.3, sy-size*0.1, size*0.4, size*0.04);
+    ctx.fillStyle = "#333"; ctx.fillRect(sx+size*0.25, sy-size*0.08, size*0.5, size*0.05);
+    ctx.fillStyle = e.hp>50?"#22c55e":e.hp>25?"#eab308":"#ef4444";
+    ctx.fillRect(sx+size*0.25, sy-size*0.08, size*0.5*(e.hp/100), size*0.05);
   }
-  ctx.fillStyle=isAlly?"#9de3f5":"#ff9a9a"; ctx.font=`${Math.max(10,size*0.08)}px sans-serif`;
-  ctx.textAlign="center"; ctx.fillText(e.name, sx+size/2, sy-size*0.22);
+
+  // 头顶英雄大 emoji（辨识度）
+  ctx.font = `${Math.max(14, size*0.28)}px sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = hero.color;
+  ctx.fillText(hero.emoji, sx+size/2, sy-size*0.28);
+
+  // 头顶英雄名 + 角色名
+  ctx.font = `${Math.max(10,size*0.1)}px sans-serif`;
+  ctx.fillStyle = isAlly ? "#7ee5f5" : "#ff9a9a";
+  ctx.fillText(hero.name, sx+size/2, sy-size*0.42);
+  ctx.fillStyle = "#aaa";
+  ctx.font = `${Math.max(8,size*0.07)}px sans-serif`;
+  ctx.fillText(isAlly ? "队友" : "敌方", sx+size/2, sy-size*0.52);
+
+  // 标记黄圈（零扫描 / 绊线）
   if(e.marked>0){ ctx.strokeStyle="#ffd24a"; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(sx+size/2, sy+size*0.5, size*0.55, 0, Math.PI*2); ctx.stroke(); }
-  if(e.blind>0){ ctx.fillStyle="rgba(255,255,255,.6)"; ctx.beginPath(); ctx.arc(sx+size/2, sy+size*0.5, size*0.5, 0, Math.PI*2); ctx.fill(); }
+  // 致盲白圈
+  if(e.blind>0){ ctx.fillStyle="rgba(255,255,255,.55)"; ctx.beginPath(); ctx.arc(sx+size/2, sy+size*0.5, size*0.45, 0, Math.PI*2); ctx.fill(); }
+}
+// 辅助：颜色调暗
+function shadeColor(hex, percent){
+  const c = hex.replace("#","");
+  const r = Math.max(0, Math.min(255, parseInt(c.substring(0,2),16) + percent));
+  const g = Math.max(0, Math.min(255, parseInt(c.substring(2,4),16) + percent));
+  const b = Math.max(0, Math.min(255, parseInt(c.substring(4,6),16) + percent));
+  return `rgb(${r},${g},${b})`;
 }
 function drawWeapon(ctx,W,H,p){
   const wp=WEAPONS[p.weapon]; const bob=p.fireTime>0?-0.03*Math.sin(p.fireTime*60):0;
   const offX=W*0.5+bob*W, offY=H*0.85;
   ctx.save(); ctx.translate(offX, offY);
-  const wSize=wp.type==="sniper"?1.3:wp.type==="shotgun"?1.15:1.0;
-  ctx.fillStyle="#2a3a5a"; ctx.fillRect(-80*wSize,-15,160*wSize,30);
-  ctx.fillStyle="#1a2540"; ctx.fillRect(-80*wSize+10,-12,140*wSize-20,24);
-  ctx.fillStyle="#333"; ctx.fillRect(40*wSize,-5,85*wSize,10);
-  ctx.fillStyle="#2a1f16"; ctx.fillRect(-22,10,32,42);
-  if(p.muzzleTime>0){ ctx.fillStyle=`rgba(255,220,100,${p.muzzleTime/0.08})`; ctx.beginPath(); ctx.arc(130*wSize,0,22,0,Math.PI*2); ctx.fill(); }
+  const wtype = wp.type || "rifle";
+
+  if(wtype==="sniper"){
+    // 狙击枪：长细枪管 + 瞄准镜
+    ctx.fillStyle="#1a2540"; ctx.fillRect(-180,-12,360,24);
+    ctx.fillStyle="#0a1228"; ctx.fillRect(-180,-10,360,20);
+    ctx.fillStyle="#2a3a5a"; ctx.fillRect(60,-6,180,12); // 长枪管
+    // 瞄准镜
+    ctx.fillStyle="#0a0a0a"; ctx.fillRect(20,-28,50,18);
+    ctx.fillStyle="#3dd6ff"; ctx.fillRect(28,-22,34,6); // 瞄准镜片
+    // 握把
+    ctx.fillStyle="#2a1f16"; ctx.fillRect(-30,12,38,55);
+    ctx.fillStyle="#1a1006"; ctx.fillRect(-28,14,34,50);
+  } else if(wtype==="shotgun"){
+    // 喷子：粗短双枪管
+    ctx.fillStyle="#1a2540"; ctx.fillRect(-140,-14,280,28);
+    ctx.fillStyle="#0a1228"; ctx.fillRect(-140,-12,280,24);
+    // 双管
+    ctx.fillStyle="#3a4a6a"; ctx.fillRect(40,-12,160,8);
+    ctx.fillStyle="#2a3a5a"; ctx.fillRect(40,0,160,8);
+    // 握把
+    ctx.fillStyle="#2a1f16"; ctx.fillRect(-30,14,40,50);
+    ctx.fillStyle="#1a1006"; ctx.fillRect(-28,16,36,46);
+  } else if(wtype==="pistol"){
+    // 手枪：小
+    ctx.fillStyle="#1a2540"; ctx.fillRect(-30,-8,100,16);
+    ctx.fillStyle="#0a1228"; ctx.fillRect(-30,-6,100,12);
+    ctx.fillStyle="#2a3a5a"; ctx.fillRect(10,-4,60,6);
+    // 握把
+    ctx.fillStyle="#2a1f16"; ctx.fillRect(-10,8,22,38);
+    ctx.fillStyle="#1a1006"; ctx.fillRect(-8,10,18,34);
+  } else {
+    // 步枪：标准外形
+    ctx.fillStyle="#1a2540"; ctx.fillRect(-140,-12,280,24);
+    ctx.fillStyle="#0a1228"; ctx.fillRect(-140,-10,280,20);
+    ctx.fillStyle="#2a3a5a"; ctx.fillRect(30,-6,180,12);
+    // 握把
+    ctx.fillStyle="#2a1f16"; ctx.fillRect(-22,10,32,48);
+    ctx.fillStyle="#1a1006"; ctx.fillRect(-20,12,28,44);
+    // 弹匣（下方）
+    ctx.fillStyle="#2a3a5a"; ctx.fillRect(-140,12,50,22);
+  }
+
+  // ═══ 枪口火焰（开火时） ═══
+  if(p.muzzleTime>0){
+    const intensity = Math.min(1, p.muzzleTime/0.08);
+    const gunLen = wtype==="sniper"?320:wtype==="shotgun"?240:wtype==="pistol"?100:240;
+    const mx = gunLen/2 - 20;
+    ctx.fillStyle = `rgba(255,220,100,${intensity})`;
+    ctx.beginPath(); ctx.arc(mx, 0, wtype==="shotgun"?30:22, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = `rgba(255,80,40,${intensity*0.7})`;
+    ctx.beginPath(); ctx.arc(mx+5, 0, wtype==="shotgun"?18:14, 0, Math.PI*2); ctx.fill();
+  }
+
   ctx.restore();
 }
 function renderMinimap(){
   miniCtx.clearRect(0,0,140,140); miniCtx.fillStyle="#0b1823"; miniCtx.fillRect(0,0,140,140);
   const mx=140/state.map.W, my=140/state.map.H;
-  miniCtx.fillStyle="#1a2a3a"; state.map.walls.forEach(({x,y})=>miniCtx.fillRect(x*mx,y*my,mx+0.5,my+0.5));
-  miniCtx.strokeStyle="#ef4444"; miniCtx.lineWidth=1.5;
+  // 墙按类型上色
+  state.map.walls.forEach(w=>{
+    let col = "#1a2a3a";
+    if(w.type==="site") col = "#6a3a2a";
+    else if(w.type==="edge") col = "#121520";
+    else if(w.type==="corner") col = "#4a3f2a";
+    else col = "#1f2d42";
+    miniCtx.fillStyle = col; miniCtx.fillRect(w.x*mx, w.y*my, mx+0.5, my+0.5);
+  });
+  // site 标记（红线圈 + 字母）
+  miniCtx.strokeStyle="#ef4444"; miniCtx.lineWidth=1.5; miniCtx.setLineDash([3,3]);
   state.map.sites.forEach(s=>{ miniCtx.beginPath(); miniCtx.arc(s.x*mx,s.y*my,s.r*mx,0,Math.PI*2); miniCtx.stroke(); });
+  miniCtx.setLineDash([]);
+  state.map.sites.forEach(s=>{
+    miniCtx.fillStyle="#ef4444"; miniCtx.font="bold 11px sans-serif"; miniCtx.textAlign="center"; miniCtx.textBaseline="middle";
+    miniCtx.fillText(s.id, s.x*mx, s.y*my);
+  });
   state.tempWalls?.forEach(tw=>{ miniCtx.fillStyle="#3d9dff"; miniCtx.fillRect(tw.gx*mx,tw.gy*my,mx,my); });
   if(state.spike?.planted){ miniCtx.fillStyle="#ffaa33"; miniCtx.beginPath(); miniCtx.arc(state.spike.x*mx,state.spike.y*my,3,0,Math.PI*2); miniCtx.fill(); }
   state.smokes.forEach(sm=>{ miniCtx.fillStyle="rgba(200,210,220,.3)"; miniCtx.beginPath(); miniCtx.arc(sm.x*mx,sm.y*my,sm.r*mx,0,Math.PI*2); miniCtx.fill(); });
@@ -826,7 +1044,8 @@ function renderMinimap(){
     if(state.scanTimer>0 || e.marked>0){ miniCtx.strokeStyle="#ffd24a"; miniCtx.stroke(); }
   }});
   miniCtx.fillStyle="#fff"; miniCtx.beginPath(); miniCtx.arc(state.player.x*mx,state.player.y*my,3,0,Math.PI*2); miniCtx.fill();
-  miniCtx.strokeStyle="#fff"; miniCtx.beginPath(); miniCtx.moveTo(state.player.x*mx,state.player.y*my);
+  miniCtx.strokeStyle="#fff"; miniCtx.lineWidth=2;
+  miniCtx.beginPath(); miniCtx.moveTo(state.player.x*mx,state.player.y*my);
   miniCtx.lineTo(state.player.x*mx+Math.cos(state.player.angle)*9, state.player.y*my+Math.sin(state.player.angle)*9); miniCtx.stroke();
 }
 
