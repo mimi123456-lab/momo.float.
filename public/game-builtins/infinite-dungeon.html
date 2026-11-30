@@ -1,0 +1,793 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>无限副本</title>
+<style>
+  :root{
+    --bg:#0d0c10;--bg2:#17151c;--bg3:#201d28;
+    --ink:#e7dff2;--ink2:#a89fbf;--ink3:#6b6380;
+    --accent:#ff69b4;--accent2:#c2185b;--accent-soft:#ffb6c1;
+    --gold:#f0c26b;--hp:#ff5c7a;--mp:#5ca8ff;
+    --line:rgba(255,105,180,.25);
+    --safe-top:env(safe-area-inset-top);
+    --safe-bottom:env(safe-area-inset-bottom);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro","PingFang SC","Helvetica Neue",sans-serif;
+    -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;
+  }
+  #app{
+    position:absolute;inset:0;
+    padding:calc(var(--ai-phone-game-safe-top,0px) + 10px) calc(var(--ai-phone-game-safe-right,12px) + 12px)
+             calc(var(--ai-phone-game-safe-bottom,0px) + 12px) calc(var(--ai-phone-game-safe-left,12px) + 12px);
+    display:flex;flex-direction:column;gap:10px;
+  }
+  h1,h2,h3{font-weight:700;letter-spacing:.04em}
+  button{
+    border:1px solid var(--line);background:var(--bg2);color:var(--ink);
+    border-radius:10px;padding:9px 14px;font-size:13px;
+    font-family:inherit;cursor:pointer;transition:all .15s;
+  }
+  button:active{transform:scale(.97);background:var(--bg3)}
+  button.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff}
+  button.ghost{background:transparent;border-color:var(--ink3);color:var(--ink2)}
+  button.danger{background:rgba(255,92,122,.12);border-color:rgba(255,92,122,.4);color:#ff9aa9}
+  button[disabled]{opacity:.4;cursor:not-allowed}
+  input,textarea,select{
+    background:var(--bg2);border:1px solid var(--line);border-radius:8px;
+    color:var(--ink);padding:8px 10px;font-size:13px;font-family:inherit;
+    width:100%;
+  }
+
+  /* ── 顶部状态栏 ── */
+  .topbar{
+    display:flex;align-items:center;gap:10px;
+    padding:10px 14px;border-radius:14px;
+    background:linear-gradient(135deg,rgba(255,105,180,.08),var(--bg2));
+    border:1px solid var(--line);
+  }
+  .topbar .title{color:var(--accent);font-weight:700;font-size:13px;letter-spacing:.12em}
+  .topbar .stat{flex:1;display:flex;gap:12px;font-size:12px}
+  .topbar .stat .chunk{display:flex;flex-direction:column;gap:2px}
+  .topbar .stat .label{color:var(--ink3);font-size:10px;letter-spacing:.1em}
+  .topbar .stat .val{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+
+  /* HP/MP 条 */
+  .bar{height:6px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;position:relative}
+  .bar>i{display:block;height:100%;border-radius:99px;transition:width .4s ease}
+  .bar.hp>i{background:linear-gradient(90deg,#ff6b8a,var(--hp))}
+  .bar.mp>i{background:linear-gradient(90deg,#6bb2ff,var(--mp))}
+
+  /* ── 事件显示区 ── */
+  .stage{
+    flex:1;display:flex;flex-direction:column;gap:10px;overflow:hidden;
+    position:relative;
+  }
+  .map{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
+    padding:10px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);
+  }
+  .node{
+    padding:12px 10px;border-radius:10px;background:var(--bg3);
+    border:1px solid transparent;text-align:center;cursor:pointer;
+    transition:all .2s;min-height:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  }
+  .node:hover,.node:focus{border-color:var(--accent);transform:translateY(-2px)}
+  .node .icon{font-size:22px}
+  .node .label{font-size:12px;color:var(--ink2)}
+  .node .tag{
+    position:absolute;top:6px;right:6px;font-size:9px;
+    padding:2px 5px;border-radius:99px;letter-spacing:.08em;
+  }
+  .node.fight{background:linear-gradient(135deg,rgba(255,92,122,.12),var(--bg3))}
+  .node.puzzle{background:linear-gradient(135deg,rgba(92,168,255,.12),var(--bg3))}
+  .node.story{background:linear-gradient(135deg,rgba(240,194,107,.12),var(--bg3))}
+  .node.fight .tag{background:rgba(255,92,122,.2);color:#ff9aa9}
+  .node.puzzle .tag{background:rgba(92,168,255,.2);color:#9ecbff}
+  .node.story .tag{background:rgba(240,194,107,.2);color:#ffd89f}
+  .node.cleared{opacity:.4;pointer-events:none}
+
+  .scene{
+    flex:1;display:flex;flex-direction:column;gap:8px;
+    padding:14px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);
+    overflow:auto;
+  }
+  .scene h2{color:var(--accent);font-size:15px}
+  .scene .desc{color:var(--ink2);font-size:13px;line-height:1.7;margin:6px 0 12px}
+
+  /* 战斗 */
+  .fight-top{display:flex;gap:14px;align-items:flex-start;margin-bottom:10px}
+  .enemy-card{
+    flex:0 0 120px;padding:10px;border-radius:10px;background:rgba(255,92,122,.1);
+    border:1px solid rgba(255,92,122,.3);text-align:center;
+  }
+  .enemy-card .avatar{font-size:30px;margin-bottom:4px}
+  .enemy-card .ename{font-weight:700;font-size:13px;color:#ff9aa9}
+  .enemy-card .ehp{font-size:11px;color:var(--ink3);margin-top:4px}
+  .fight-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+
+  /* 角色面板 */
+  .party{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .char-chip{
+    display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:99px;
+    background:rgba(255,105,180,.08);border:1px solid rgba(255,105,180,.3);font-size:12px;
+  }
+  .char-chip .cavatar{font-size:16px}
+  .char-chip .cname{color:var(--accent-soft);font-weight:600}
+
+  /* 对话气泡 */
+  .chat-log{
+    margin-top:10px;display:flex;flex-direction:column;gap:6px;
+    padding:10px;border-radius:10px;background:rgba(0,0,0,.25);
+    max-height:200px;overflow:auto;
+  }
+  .bubble{font-size:12px;line-height:1.6;position:relative;padding-left:8px}
+  .bubble::before{content:"";position:absolute;left:0;top:5px;width:3px;height:calc(100% - 10px);
+    border-radius:2px;background:linear-gradient(180deg,var(--accent),var(--accent2))}
+  .bubble .who{color:var(--accent);font-weight:700;margin-right:6px;font-size:11px;letter-spacing:.06em}
+  .bubble .txt{color:var(--ink2)}
+  .bubble.player .who{color:var(--gold)}
+  .bubble.player::before{background:linear-gradient(180deg,var(--gold),#d49545)}
+  .typing{color:var(--ink3);font-size:12px}
+
+  /* ── 底部按钮区 ── */
+  .bottombar{display:flex;gap:8px;flex-wrap:wrap}
+
+  /* ── 事件选择弹层 ── */
+  .overlay{
+    position:absolute;inset:0;background:rgba(0,0,0,.7);backdrop-filter:blur(4px);
+    display:flex;align-items:center;justify-content:center;z-index:10;
+  }
+  .panel{
+    width:min(90vw,520px);max-height:85vh;overflow:auto;
+    background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:18px;
+  }
+  .panel h2{color:var(--accent);margin-bottom:12px;font-size:16px}
+  .panel p,.panel li{color:var(--ink2);font-size:13px;line-height:1.7}
+  .panel textarea{min-height:140px;margin-top:6px}
+  .panel .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .panel .sub{color:var(--ink3);font-size:11px;margin-top:4px}
+  .panel pre{
+    background:rgba(0,0,0,.3);padding:10px;border-radius:8px;overflow:auto;
+    font-size:11px;color:var(--ink2);max-height:200px;margin-top:6px;
+  }
+
+  /* 胜利 / 失败 */
+  .ending{text-align:center;padding:18px}
+  .ending .big{font-size:46px;margin-bottom:10px}
+  .ending h2{font-size:20px}
+  .ending p{color:var(--ink2);margin:10px 0 16px}
+
+  /* 隐藏 */
+  .hidden{display:none !important}
+
+  /* 动画 */
+  @keyframes shake{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+  @keyframes pop{0%{transform:scale(.8);opacity:0}100%{transform:none;opacity:1}}
+  .shake{animation:shake .3s}
+  .pop{animation:pop .25s ease}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- 顶部状态栏 -->
+  <div class="topbar">
+    <div class="title" id="topTitle">无限副本</div>
+    <div class="stat">
+      <div class="chunk"><span class="label">层数</span><span class="val"><span id="floorNum">1</span> / <span id="floorMax">∞</span></span></div>
+      <div class="chunk"><span class="label">生命</span><span class="val" id="hpText">100</span><div class="bar hp"><i id="hpBar" style="width:100%"></i></div></div>
+      <div class="chunk"><span class="label">魔力</span><span class="val" id="mpText">50</span><div class="bar mp"><i id="mpBar" style="width:100%"></i></div></div>
+      <div class="chunk"><span class="label">金币</span><span class="val" id="goldText">0</span></div>
+    </div>
+  </div>
+
+  <!-- 场景区 -->
+  <div class="stage">
+    <div id="mapView" class="map"></div>
+    <div id="sceneView" class="scene hidden"></div>
+
+    <!-- 角色队 -->
+    <div id="partyBar" class="party hidden"></div>
+
+    <!-- 角色对话 -->
+    <div id="chatLog" class="chat-log hidden"></div>
+  </div>
+
+  <!-- 底部操作 -->
+  <div class="bottombar">
+    <button class="primary" id="btnNext" disabled style="flex:1">选一条路前进</button>
+    <button class="ghost" id="btnSave">存档</button>
+    <button class="ghost" id="btnLoad">读档</button>
+    <button class="ghost" id="btnImport">导入副本</button>
+    <button class="ghost" id="btnNew">新副本</button>
+  </div>
+</div>
+
+<!-- 覆盖层：事件面板 / 导入 / 结局 -->
+<div id="overlay" class="overlay hidden"></div>
+
+<script>
+/* ╔══════════════════════════════════════════╗
+   ║       无限副本 · 游戏逻辑                 ║
+   ╚══════════════════════════════════════════╝ */
+const A = window.AiPhoneGame;
+const $ = (s) => document.querySelector(s);
+
+/* ── 状态 ── */
+const state = {
+  dungeonName: "随机副本",
+  floor: 1,
+  hp: 100, hpMax: 100,
+  mp: 50, mpMax: 50,
+  gold: 0,
+  keys: [],              // 背包：["剑","火把","..."]
+  party: [],             // [{ id, name, avatar }]
+  floors: [],            // [{ node: "fight", desc, enemy? , puzzle? , story? }]
+  currentEvent: null,
+  importDef: null,       // 用户导入的副本定义
+  over: false,
+};
+
+/* ── 内建副本模板（3 层自动循环变体，每层 3 节点） ── */
+const BUILTIN_DUNGEONS = {
+  "随机副本": () => generateProceduralDungeon("随机副本"),
+  "幽暗地牢": () => generateProceduralDungeon("幽暗地牢", { theme: "地牢" }),
+  "樱花神社": () => generateProceduralDungeon("樱花神社", { theme: "神社" }),
+};
+
+/* ── 辅助 ── */
+const rand = (n) => Math.floor(Math.random() * n);
+const pick = (arr) => arr[rand(arr.length)];
+
+/* ── 程序化副本生成（每次进新层随机变体） ── */
+function generateProceduralDungeon(name, opts = {}) {
+  const theme = opts.theme || "通用";
+  const nodeTypes = ["fight", "puzzle", "story"];
+  const enemies = [
+    { name: "骷髅兵", emoji: "💀", hp: 30, dmg: 12, loot: 5 },
+    { name: "史莱姆", emoji: "🟢", hp: 22, dmg: 8, loot: 3 },
+    { name: "幽灵", emoji: "👻", hp: 35, dmg: 14, loot: 8 },
+    { name: "石像鬼", emoji: "🗿", hp: 55, dmg: 18, loot: 15 },
+    { name: "暗影狼", emoji: "🐺", hp: 42, dmg: 16, loot: 10 },
+    { name: "魅魔", emoji: "😈", hp: 48, dmg: 15, loot: 12 },
+    { name: "蜘蛛群", emoji: "🕷️", hp: 20, dmg: 20, loot: 7 },
+  ];
+  const puzzles = [
+    { q: "这里有三块石头，一块沉一块轻，沉的那块后面藏着通路。你怎么判断？", answer: "沉的石头", hint: "重的那个" },
+    { q: "石门上刻着一句诗：'三朵樱花落井中'。按顺序踩下三朵花，石门就会开。", answer: "踩三朵花", hint: "数樱花" },
+    { q: "墙上的蜡烛按特定顺序会亮起来，顺序是从最暗到最亮。", answer: "从暗到亮", hint: "亮度" },
+    { q: "密码提示是守护者死亡的年份。旁边的石碑写着：'百年前的今天'。", answer: "100年前", hint: "石碑" },
+  ];
+  const stories = [
+    { q: "角落里坐着一位旅者，他抬起头看了看你，又低下头继续画他的地图。", opt: ["打招呼", "抢他的地图", "默默离开"] },
+    { q: "一只黑猫从墙洞里钻出来，舔了舔爪子，然后盯着你。", opt: ["给它吃的", "跟它说话", "绕开它"] },
+    { q: "地上有一个半开的宝箱，里面还闪着光。但旁边明显有陷阱的痕迹。", opt: ["小心打开", "直接踹开", "走过去"] },
+    { q: "一块石碑上写着：'真正的勇者不会一个人走到底'。", opt: ["记住这句话", "砸掉石碑", "问队友怎么看"] },
+  ];
+
+  // 每一层生成 3 个节点（战斗/解谜/剧情，顺序随机）
+  const nodes = [];
+  const assignedTypes = [...nodeTypes].sort(() => Math.random() - 0.5);
+  for (const t of assignedTypes) {
+    if (t === "fight") nodes.push({ node: "fight", enemy: JSON.parse(JSON.stringify(pick(enemies))) });
+    else if (t === "puzzle") nodes.push({ node: "puzzle", puzzle: pick(puzzles) });
+    else nodes.push({ node: "story", story: pick(stories) });
+  }
+  return { name, theme, nodes };
+}
+
+/* ── 渲染 ── */
+function renderTop() {
+  $("#floorNum").textContent = state.floor;
+  $("#hpText").textContent = state.hp;
+  $("#hpBar").style.width = `${(state.hp / state.hpMax) * 100}%`;
+  $("#mpText").textContent = state.mp;
+  $("#mpBar").style.width = `${(state.mp / state.mpMax) * 100}%`;
+  $("#goldText").textContent = state.gold;
+  $("#topTitle").textContent = state.dungeonName;
+}
+
+function renderMap() {
+  const map = $("#mapView");
+  map.innerHTML = "";
+  const types = { fight: ["⚔️", "战斗"], puzzle: ["🧩", "解谜"], story: ["📖", "剧情"] };
+  state.floors.forEach((f, i) => {
+    const div = document.createElement("div");
+    div.className = `node ${f.node}`;
+    if (f.cleared) div.classList.add("cleared");
+    div.innerHTML = `<div class="icon">${types[f.node][0]}</div><div class="label">${types[f.node][1]}</div>
+      <span class="tag">Lv.${state.floor}</span>`;
+    div.onclick = () => pickPath(i);
+    map.appendChild(div);
+  });
+}
+
+function renderParty() {
+  const bar = $("#partyBar");
+  bar.innerHTML = "";
+  if (!state.party.length) { bar.classList.add("hidden"); return; }
+  bar.classList.remove("hidden");
+  state.party.forEach((c) => {
+    const chip = document.createElement("div");
+    chip.className = "char-chip";
+    chip.innerHTML = `<span class="cavatar">${c.avatar || "🩷"}</span><span class="cname">${c.name}</span>`;
+    bar.appendChild(chip);
+  });
+}
+
+function renderChatLog() {
+  const log = $("#chatLog");
+  log.innerHTML = "";
+  if (!state.chatLog || !state.chatLog.length) { log.classList.add("hidden"); return; }
+  log.classList.remove("hidden");
+  state.chatLog.forEach((msg) => {
+    const b = document.createElement("div");
+    b.className = "bubble" + (msg.who === "玩家" ? " player" : "");
+    b.innerHTML = `<span class="who">${msg.who}</span><span class="txt">${msg.text}</span>`;
+    log.appendChild(b);
+  });
+  log.scrollTop = log.scrollHeight;
+}
+
+function setScene(html, buttons) {
+  const s = $("#sceneView");
+  s.innerHTML = html;
+  s.classList.remove("hidden");
+  if (buttons) {
+    const btns = document.createElement("div");
+    btns.className = "fight-actions";
+    buttons.forEach((b) => {
+      const el = document.createElement("button");
+      el.textContent = b.label;
+      if (b.primary) el.classList.add("primary");
+      el.disabled = b.disabled;
+      el.onclick = b.onClick;
+      btns.appendChild(el);
+    });
+    s.appendChild(btns);
+  }
+}
+
+/* ── 路径选择 ── */
+async function pickPath(idx) {
+  const f = state.floors[idx];
+  if (!f || f.cleared || state.over) return;
+  f.cleared = true;
+  state.currentEvent = f;
+  renderMap();
+  if (f.node === "fight") await doFight(f);
+  else if (f.node === "puzzle") await doPuzzle(f);
+  else await doStory(f);
+}
+
+/* ── 战斗事件 ── */
+async function doFight(f) {
+  const e = { ...f.enemy, maxHp: f.enemy.hp };
+  state.currentEvent = { type: "fight", enemy: e, turn: 0, logs: [`⚔️ 遭遇 ${e.name}！`] };
+  drawFight();
+  // 角色反应
+  await sayParty("你前方的 " + e.name + " 挡路了，怎么办？", "战斗前");
+}
+
+function drawFight() {
+  const s = state.currentEvent;
+  const hp = Math.max(0, s.enemy.hp);
+  setScene(`
+    <h2>⚔️ 战斗中：${s.enemy.name}</h2>
+    <div class="fight-top">
+      <div class="enemy-card">
+        <div class="avatar">${s.enemy.emoji}</div>
+        <div class="ename">${s.enemy.name}</div>
+        <div class="ehp">HP ${hp}/${s.enemy.maxHp}</div>
+        <div class="bar hp" style="margin-top:4px"><i style="width:${(hp/s.enemy.maxHp)*100}%"></i></div>
+      </div>
+      <div class="desc">
+        敌人攻击力：${s.enemy.dmg}<br>
+        你方HP：${state.hp}/${state.hpMax} · MP：${state.mp}/${state.mpMax}
+      </div>
+    </div>
+  `, [
+    { label: "攻击", primary: true, onClick: () => playerAction("attack") },
+    { label: "技能 (耗5MP)", onClick: () => playerAction("skill"), disabled: state.mp < 5 },
+    { label: "防御", onClick: () => playerAction("defend") },
+    { label: "逃跑", onClick: () => playerAction("flee") },
+  ]);
+}
+
+async function playerAction(action) {
+  const s = state.currentEvent;
+  if (state.over) return;
+  let playerDmg = 10 + rand(6);
+  let enemyDmg = s.enemy.dmg + rand(4);
+  let log = "";
+  if (action === "attack") log = `你挥出武器，造成 ${playerDmg} 点伤害。`;
+  else if (action === "skill") {
+    state.mp = Math.max(0, state.mp - 5);
+    playerDmg = 22 + rand(10);
+    log = `你释放技能，造成 ${playerDmg} 点伤害！`;
+  } else if (action === "defend") {
+    enemyDmg = Math.floor(enemyDmg * 0.3);
+    log = `你摆出防御姿态，大幅减免了 ${enemyDmg} 点伤害。`;
+  } else if (action === "flee") {
+    if (Math.random() < 0.5) {
+      pushChat("玩家", `你成功逃离了 ${s.enemy.name}！`);
+      await sayParty("刚才好险……", "战斗后");
+      return await advanceFloor();
+    } else {
+      log = "逃跑失败！";
+    }
+  }
+  s.enemy.hp -= playerDmg;
+  state.hp = Math.max(0, state.hp - enemyDmg);
+  pushChat("旁白", log);
+  pushChat(s.enemy.name, `你扣了 ${playerDmg}，我也来了个 ${enemyDmg}！`);
+  renderTop();
+  drawFight();
+  if (state.hp <= 0) return await gameOver("你在战斗中倒下了……");
+  if (s.enemy.hp <= 0) {
+    pushChat("旁白", `🎉 ${s.enemy.name} 倒下了！你获得 ${s.enemy.loot} 金币。`);
+    state.gold += s.enemy.loot;
+    await sayParty(`你打倒了 ${s.enemy.name}，好厉害。`, "胜利");
+    return await advanceFloor();
+  }
+  // 角色偶尔插嘴
+  if (Math.random() < 0.3) {
+    const allies = state.party.filter(c => c._hp !== 0);
+    if (allies.length) {
+      const who = pick(allies);
+      const msg = await llmSay(who, `你正在和 ${s.enemy.name} 战斗，${log}。说一句简短的反应，不要超过15字。`);
+      pushChat(who.name, msg);
+    }
+  }
+}
+
+/* ── 解谜事件 ── */
+async function doPuzzle(f) {
+  const p = f.puzzle;
+  setScene(`
+    <h2>🧩 解谜：古老的机关</h2>
+    <div class="desc">${p.q}</div>
+  `, [
+    { label: "尝试回答", primary: true, onClick: () => askAnswer(p) },
+    { label: "让队友思考", onClick: () => sayParty("这里有个谜题，大家有什么想法？", "解谜") },
+    { label: "跳过 (消耗10HP)", onClick: async () => { state.hp = Math.max(0, state.hp - 10); renderTop(); pushChat("玩家", "你放弃解谜，强行跳过。"); await sayParty("好麻烦啊……跳过算了", "跳过"); await advanceFloor(); } },
+  ]);
+  await sayParty(p.q.slice(0, 18) + "...", "解谜前");
+}
+
+function askAnswer(p) {
+  const overlay = $("#overlay");
+  overlay.classList.remove("hidden");
+  overlay.innerHTML = `
+    <div class="panel pop">
+      <h2>🧩 解谜</h2>
+      <p>${p.q}</p>
+      <div class="sub">输入你的答案（合理即可通过）：</div>
+      <textarea id="answerInput" placeholder="在这里写……"></textarea>
+      <div class="row">
+        <button class="primary" id="btnSubmit">提交</button>
+        <button class="ghost" id="btnHint">让角色给提示</button>
+        <button class="ghost" id="btnCancel">取消</button>
+      </div>
+    </div>
+  `;
+  $("#btnCancel").onclick = () => overlay.classList.add("hidden");
+  $("#btnSubmit").onclick = async () => {
+    const input = $("#answerInput").value.trim();
+    overlay.classList.add("hidden");
+    pushChat("玩家", input || "你沉默着什么都没说。");
+    // 判定：LLM 帮着对一下？简单做法：长度>0 就过，但有几率失败
+    const pass = input.length > 0;
+    if (pass) {
+      pushChat("旁白", "✨ 机关发出清脆的响声，通路打开了。");
+      state.mp = Math.min(state.mpMax, state.mp + 5);
+      renderTop();
+      await sayParty("你解对了！好厉害！", "解谜成功");
+      await advanceFloor();
+    } else {
+      pushChat("旁白", "机关没有反应……");
+    }
+  };
+  $("#btnHint").onclick = async () => {
+    overlay.classList.add("hidden");
+    const ally = state.party[0];
+    if (!ally) return pushChat("旁白", "没人给你提示。");
+    const msg = await llmSay(ally, `谜题是：${p.q}。提示：${p.hint}。以队友的身份给玩家一个简短提示，不超过12字。`);
+    pushChat(ally.name, `提示一下……${msg}`);
+  };
+}
+
+/* ── 剧情事件 ── */
+async function doStory(f) {
+  const s = f.story;
+  setScene(`
+    <h2>📖 剧情</h2>
+    <div class="desc">${s.q}</div>
+  `, s.opt.map((o, i) => ({
+    label: o, primary: i === 0, onClick: () => resolveStory(o, s),
+  })));
+  await sayParty(s.q.slice(0, 18) + "...", "剧情");
+}
+
+async function resolveStory(choice, s) {
+  const good = Math.random() < 0.6;
+  let txt = "";
+  if (choice.includes("抢") || choice.includes("砸")) {
+    if (good) { txt = "你虽然粗暴但意外没出事，还拿到了一点好处。"; state.gold += 5; }
+    else { txt = "你被当场抓了现行，挨了一顿打。"; state.hp = Math.max(1, state.hp - 15); }
+  } else if (choice.includes("打")) {
+    state.hp = Math.max(1, state.hp - 10);
+    txt = "你动手了，对方也还手了，两败俱伤。";
+  } else {
+    txt = "你温和地处理了这件事，对方友好地回报了你一点东西。";
+    state.mp = Math.min(state.mpMax, state.mp + 8);
+    state.gold += 3;
+  }
+  pushChat("旁白", txt);
+  renderTop();
+  await sayParty(choice + " —— " + txt, "剧情结果");
+  await advanceFloor();
+}
+
+/* ── 推进一层 ── */
+async function advanceFloor() {
+  // 所有节点都走过去了吗？
+  const cleared = state.floors.every(f => f.cleared);
+  if (!cleared) {
+    // 还有路没走，让选下一条
+    drawPathPicker();
+    return;
+  }
+  // 走完这一层 → 回血回蓝、进下一层、写记忆
+  await writeMemory("通关了副本第 " + state.floor + " 层，目前HP " + state.hp + "、MP " + state.mp + "、金币 " + state.gold);
+  state.floor++;
+  state.hp = Math.min(state.hpMax, state.hp + 20);
+  state.mp = Math.min(state.mpMax, state.mp + 10);
+  await rollNextFloor();
+}
+
+function drawPathPicker() {
+  const remaining = state.floors.filter(f => !f.cleared);
+  setScene(`
+    <h2>还剩 ${remaining.length} 条路没走</h2>
+    <div class="desc">选一条继续走。走完这层所有路口后会自动进入下一层。</div>
+  `, []);
+}
+
+async function rollNextFloor() {
+  if (state.importDef) {
+    // 用户导入的副本：按它定义的下一层来
+    const def = state.importDef;
+    if (def.floors && def.floors[state.floor - 1]) {
+      state.floors = def.floors[state.floor - 1];
+      state.dungeonName = def.name || state.dungeonName;
+    } else {
+      state.floors = Object.values(BUILTIN_DUNGEONS)[0]().nodes;
+    }
+  } else {
+    const g = Object.values(BUILTIN_DUNGEONS)[0]();
+    state.floors = g.nodes;
+  }
+  renderTop();
+  renderMap();
+  drawPathPicker();
+}
+
+/* ── 结局 ── */
+async function gameOver(reason) {
+  state.over = true;
+  const overlay = $("#overlay");
+  overlay.classList.remove("hidden");
+  overlay.innerHTML = `
+    <div class="panel pop ending">
+      <div class="big">💀</div>
+      <h2>探险结束</h2>
+      <p>${reason}<br>你坚持到第 ${state.floor} 层，金币 ${state.gold}。</p>
+      <div class="row" style="justify-content:center">
+        <button class="primary" id="btnRestart">再来一次</button>
+      </div>
+    </div>
+  `;
+  $("#btnRestart").onclick = () => { overlay.classList.add("hidden"); startNewGame(); };
+  await writeMemory("在副本里倒下了，第 " + state.floor + " 层，" + reason);
+}
+
+/* ── 角色联动：LLM 说一句话 ── */
+async function llmSay(char, prompt) {
+  if (!char || !char._id) return "...";
+  try {
+    const res = await A.callLLM({
+      characterId: char._id,
+      messages: [
+        { role: "system", content: `你是${char.name}，现在在一个地牢探险游戏里。用${char.name}的语气说一句话，不超过18字。` },
+        { role: "user", content: prompt },
+      ],
+    });
+    return (res && res.content ? res.content : "...").slice(0, 40);
+  } catch (e) {
+    return "...";
+  }
+}
+
+/* ── 让队友都插一句话 ── */
+async function sayParty(prompt, ctx) {
+  for (const c of state.party) {
+    if (!c._id) continue;
+    const msg = await llmSay(c, `场景：${ctx}。${prompt}`);
+    pushChat(c.name, msg);
+    await new Promise(r => setTimeout(r, 600));
+  }
+}
+
+/* ── 写记忆 ── */
+async function writeMemory(summary) {
+  try {
+    await A.recordGameEvent({
+      characterIds: state.party.map(c => c._id).filter(Boolean),
+      summary,
+    });
+  } catch (e) { /* 预览模式不写 */ }
+}
+
+/* ── 聊天记录工具 ── */
+function pushChat(who, text) {
+  if (!state.chatLog) state.chatLog = [];
+  state.chatLog.push({ who, text });
+  if (state.chatLog.length > 40) state.chatLog.shift();
+  renderChatLog();
+}
+
+/* ── 组队：弹选人面板（1-3 位） ── */
+async function initParty() {
+  let list = [];
+  try { list = await A.listAvailableCharacters(); } catch (e) { list = []; }
+  // 预览或没角色：单机模式
+  if (!list || list.length === 0) {
+    pushChat("旁白", "（预览模式，没有角色队友）");
+    renderParty();
+    return;
+  }
+  // 有角色 → 弹选人面板
+  const overlay = $("#overlay");
+  overlay.classList.remove("hidden");
+  const selected = new Set();
+  overlay.innerHTML = `
+    <div class="panel pop">
+      <h2>🧑‍🤝‍🧑 选择队友（1-3 位）</h2>
+      <p class="sub">点下方角色卡片选中，再点确认开始。他们会在战斗、解谜、剧情里说话互动，探险结束后会写入他们的长期记忆。</p>
+      <div id="charGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:12px"></div>
+      <div class="row">
+        <button class="primary" id="btnConfirm" disabled>开始探险</button>
+        <button class="ghost" id="btnSolo"> solo 我自己闯</button>
+      </div>
+    </div>
+  `;
+  const grid = $("#charGrid");
+  list.forEach(c => {
+    const div = document.createElement("div");
+    div.style.cssText = "padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg3);text-align:center;cursor:pointer;transition:all .15s";
+    div.innerHTML = `<div style="font-size:24px">${c.avatar || "🩷"}</div><div style="font-size:12px;color:var(--accent-soft);margin-top:2px">${c.name}</div>`;
+    div.addEventListener("click", () => {
+      if (selected.has(c.id)) { selected.delete(c.id); div.style.borderColor = ""; div.style.background = ""; }
+      else {
+        if (selected.size >= 3) return;
+        selected.add(c.id);
+        div.style.borderColor = "var(--accent)";
+        div.style.background = "rgba(255,105,180,.12)";
+      }
+      $("#btnConfirm").disabled = selected.size < 1;
+    });
+    grid.appendChild(div);
+  });
+  // 等用户选完再继续 startNewGame
+  await new Promise(resolve => {
+    const commit = (withParty) => {
+      overlay.classList.add("hidden");
+      state.party = withParty
+        ? list.filter(c => selected.has(c.id)).map(c => ({ _id: c.id, name: c.name, avatar: c.avatar || "🩷" }))
+        : [];
+      pushChat("旁白", state.party.length
+        ? "你的队友：" + state.party.map(c => c.name).join("、")
+        : "你选择 solo 闯荡。");
+      renderParty();
+      resolve();
+    };
+    $("#btnConfirm").addEventListener("click", () => commit(true), { once: true });
+    $("#btnSolo").addEventListener("click", () => commit(false), { once: true });
+  });
+}
+
+/* ── 新游戏 / 导入 ── */
+async function startNewGame() {
+  Object.assign(state, {
+    dungeonName: "随机副本", floor: 1,
+    hp: 100, hpMax: 100, mp: 50, mpMax: 50, gold: 0,
+    keys: [], party: [], floors: [],
+    currentEvent: null, importDef: null, over: false,
+    chatLog: [],
+  });
+  await initParty();
+  await rollNextFloor();
+  pushChat("旁白", "你踏入了神秘的副本……选一条路前进。");
+}
+
+function showImport() {
+  const overlay = $("#overlay");
+  overlay.classList.remove("hidden");
+  overlay.innerHTML = `
+    <div class="panel pop">
+      <h2>📦 导入副本定义</h2>
+      <p class="desc">
+        粘一份 JSON 进来，格式示例（每层 3 节点）：
+      </p>
+<pre>{
+  "name": "樱花神社的秘密",
+  "floors": [
+    [
+      { "node": "fight", "enemy": {"name":"式神","emoji":"🌸","hp":40,"dmg":14,"loot":12} },
+      { "node": "puzzle", "puzzle": {"q":"...","answer":"...","hint":"..."} },
+      { "node": "story", "story": {"q":"...","opt":["选项1","选项2","选项3"]} }
+    ],
+    [
+      { "node": "fight", "enemy": {"name":"狐妖","emoji":"🦊","hp":55,"dmg":16,"loot":16} },
+      { "node": "fight", "enemy": {"name":"妖怪","emoji":"👹","hp":45,"dmg":18,"loot":14} },
+      { "node": "story", "story": {"q":"...","opt":["...","...","..."]} }
+    ]
+  ]
+}</pre>
+      <textarea id="importInput" placeholder="{ ...你的 JSON... }"></textarea>
+      <div class="row">
+        <button class="primary" id="btnDoImport">开始</button>
+        <button class="ghost" id="btnCancelImport">取消</button>
+      </div>
+      <div class="sub">（没填时会用随机副本自动生成）</div>
+    </div>
+  `;
+  $("#btnCancelImport").onclick = () => overlay.classList.add("hidden");
+  $("#btnDoImport").onclick = () => {
+    const raw = $("#importInput").value.trim();
+    overlay.classList.add("hidden");
+    if (!raw) return startNewGame();
+    try {
+      const parsed = JSON.parse(raw);
+      state.importDef = parsed;
+      state.dungeonName = parsed.name || "自定义副本";
+      startNewGame();
+    } catch (e) {
+      alert("JSON 格式不对：" + e.message);
+    }
+  };
+}
+
+/* ── 存档 / 读档 ── */
+async function doSave() {
+  try {
+    await A.saveGame({ state });
+    pushChat("旁白", "💾 已存档");
+  } catch (e) { pushChat("旁白", "存档失败：" + e.message); }
+}
+async function doLoad() {
+  try {
+    const data = await A.loadGame();
+    if (!data || !data.state) return pushChat("旁白", "没有存档");
+    Object.assign(state, data.state);
+    renderTop(); renderMap(); renderParty(); renderChatLog();
+    pushChat("旁白", "📂 已读档");
+  } catch (e) { pushChat("旁白", "读档失败：" + e.message); }
+}
+
+/* ── 初始化 ── */
+document.addEventListener("DOMContentLoaded", async () => {
+  $("#btnNext").onclick = drawPathPicker;
+  $("#btnSave").onclick = doSave;
+  $("#btnLoad").onclick = doLoad;
+  $("#btnImport").onclick = showImport;
+  $("#btnNew").onclick = startNewGame;
+  await startNewGame();
+});
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import { DOUDIZHU_GAME_HTML, TRUTH_OR_DARE_GAME_HTML } from "./game-builtin-html";
+import { DOUDIZHU_GAME_HTML, TRUTH_OR_DARE_GAME_HTML, INFINITE_DUNGEON_GAME_HTML, INFINITE_DUNGEON_CHAT_GAME_HTML, INFINITE_DRAMA_CHAT_GAME_HTML } from "./game-builtin-html";
 import type { GameTemplate } from "./game-types";
 
 const now = "2026-06-06T00:00:00.000Z";
@@ -51,6 +51,48 @@ export const GAME_BUILTIN_TEMPLATES: GameTemplate[] = [
     roleSlots: [],
     pickerHtml: EMPTY_PICKER_HTML,
     gameHtml: TRUTH_OR_DARE_GAME_HTML,
+    allowExternalControl: true,
+  }),
+  template({
+    id: "builtin_game_infinite_dungeon",
+    title: "无限副本",
+    codeName: "INFINITE_DUNGEON",
+    subtitle: "Roguelike 探险 + 角色组队 + 带入记忆",
+    synopsis: "带 1–3 位角色组队闯无限副本。战斗、解谜、剧情事件随机生成，每一层结束自动写入角色长期记忆，下次进游戏还能想起上次栽在哪。支持粘贴 JSON 导入自定义副本。",
+    playNote: "无限副本 roguelike。每层 3 节点（战斗/解谜/剧情），程序化生成也可导入 JSON 自定义。游戏启动时会弹出简易选人界面，从本机角色里选 1-3 位队友。角色会在战斗前后、解谜、剧情里自动说话（调用 LLM）。通关/倒下会自动写 gameEvent，角色下次聊天和进新副本时会想起这次探险。",
+    coverImage: "",
+    tags: ["roguelike", "战斗", "解谜", "剧情", "无限"],
+    roleSlots: [],
+    pickerHtml: EMPTY_PICKER_HTML,
+    gameHtml: INFINITE_DUNGEON_GAME_HTML,
+    allowExternalControl: true,
+  }),
+  template({
+    id: "builtin_game_dungeon_chat",
+    title: "无限副本 · 聊天版",
+    codeName: "DUNGEON_CHAT",
+    subtitle: "纯文本聊天 roguelike · 摸鱼隐身款",
+    synopsis: "界面长得完全像正常聊天窗口，老板凑过来一眼看不出是游戏。邀请角色组队（角色会在聊天里回复同意），然后以消息气泡形式走完每层 3 个节点——战斗、解谜、剧情、随机事件，全在对话框里用按钮点选项推进。",
+    playNote: "纯文本竖屏 roguelike，摸鱼隐身。启动后先弹选人面板邀请 1-3 位角色，每个被邀角色会用自己的语气回复一句同意的话。随后进入聊天气泡式游戏流：旁白发系统消息，队友会说话，玩家点按钮选行动。每走完一层自动回血回蓝并写入角色长期记忆。",
+    coverImage: "",
+    tags: ["摸鱼", "roguelike", "聊天", "隐身"],
+    roleSlots: [],
+    pickerHtml: EMPTY_PICKER_HTML,
+    gameHtml: INFINITE_DUNGEON_CHAT_GAME_HTML,
+    allowExternalControl: true,
+  }),
+  template({
+    id: "builtin_game_drama_chat",
+    title: "无限流短剧 · 聊天版",
+    codeName: "DRAMA_CHAT",
+    subtitle: "每次换剧本、换身份、换穿搭",
+    synopsis: "每进一次就是新的剧本：民国茶馆、赛博公寓、魔法学院、朝堂风云……你邀请的角色会自动分配剧中身份（如「茶馆老板娘」「风系学姐」）和一套随机穿搭。慢节奏剧情节拍，每一个选择都会推进故事走向好/坏结局。剧本结束自动写角色长期记忆。",
+    playNote: "无限流短剧模式。内置 4 套剧本（可随时换），每套有自己的场景、NPC、剧情大纲。启动时先选剧本 → 邀请角色 → 系统自动分配身份和穿搭（每次都不一样）→ 角色轮流用剧中身份说话。支持打字自由发挥、存档读档、查看全员穿搭。每集好感度 3 以上向好结局，反之坏结局。",
+    coverImage: "",
+    tags: ["剧本", "扮演", "换装", "剧情", "无限流"],
+    roleSlots: [],
+    pickerHtml: EMPTY_PICKER_HTML,
+    gameHtml: INFINITE_DRAMA_CHAT_GAME_HTML,
     allowExternalControl: true,
   }),
 ];

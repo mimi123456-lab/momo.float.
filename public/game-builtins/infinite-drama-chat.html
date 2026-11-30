@@ -1,0 +1,1011 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>无限流短剧 · 聊天版</title>
+<style>
+  /* ═══════════════════════════════════════
+     设计令牌：基础色 + 每个剧本覆盖
+     ═══════════════════════════════════════ */
+  :root{
+    --bg:#f7f5f1;--bg-2:#ffffff;--bg-3:#eeeae3;
+    --ink:#2b2a27;--ink-2:#6a6863;--ink-3:#aba79f;
+    --accent:#8b5a2b;--accent-soft:#efe4d4;--accent-ink:#5a3817;
+    --accent-2:#a0522d;
+    --role:#c08457;--role-soft:#f6ebe0;
+    --npc:#7a7268;--npc-soft:#efeae2;
+    --line:rgba(60,45,30,.12);
+    --line-strong:rgba(60,45,30,.22);
+    --radius:14px;
+    --radius-lg:20px;
+    --shadow-sm:0 1px 2px rgba(30,25,20,.04);
+    --shadow-md:0 4px 12px rgba(30,25,20,.08);
+    --heart:#d23a4c;
+  }
+  /* 🍵 民国茶馆：米白纸 + 茶棕 accent + 青灰 */
+  html[data-show="mingchacao"]{
+    --bg:#f4efe6;--bg-2:#faf7f0;--bg-3:#ebe4d5;
+    --ink:#2d2619;--ink-2:#726452;--ink-3:#b8ad98;
+    --accent:#8b5a2b;--accent-soft:#efe4d0;--accent-ink:#533416;
+    --accent-2:#5f7a6e;
+    --role:#7b5338;--role-soft:#f1e6d3;
+    --npc:#6b7a71;--npc-soft:#e8eee8;
+    --line:rgba(90,60,30,.14);
+    --heart:#c44536;
+  }
+  /* 🌃 赛博公寓：深夜青紫 + 霓虹蓝 */
+  html[data-show="cyberroom"]{
+    --bg:#0c0f1a;--bg-2:#141827;--bg-3:#1f2436;
+    --ink:#e8eaf0;--ink-2:#a0a4b4;--ink-3:#5b6078;
+    --accent:#3dd6ff;--accent-soft:#1a3a4a;--accent-ink:#76e7ff;
+    --accent-2:#b84dff;
+    --role:#5ee5c7;--role-soft:#153931;
+    --npc:#868ab0;--npc-soft:#1f2336;
+    --line:rgba(100,200,255,.18);
+    --line-strong:rgba(100,200,255,.35);
+    --heart:#ff3d71;
+  }
+  /* 🏫 魔法学院：雾紫 + 鎏金 */
+  html[data-show="magicschool"]{
+    --bg:#f0edf7;--bg-2:#faf8ff;--bg-3:#e3ddef;
+    --ink:#2c2842;--ink-2:#6b6584;--ink-3:#a8a3c0;
+    --accent:#6b4eae;--accent-soft:#e6def5;--accent-ink:#412e74;
+    --accent-2:#c9a028;
+    --role:#7a5fbd;--role-soft:#ede5f9;
+    --npc:#a17a30;--npc-soft:#f5edd7;
+    --line:rgba(80,60,130,.14);
+    --line-strong:rgba(80,60,130,.26);
+    --heart:#d96a92;
+  }
+  /* 🏯 朝堂风云：米黄宣纸 + 朱砂 + 墨 */
+  html[data-show="courtintrigue"]{
+    --bg:#f6efe1;--bg-2:#fdf8ee;--bg-3:#ebdfc7;
+    --ink:#1e1b14;--ink-2:#6b604d;--ink-3:#b5a88d;
+    --accent:#b22222;--accent-soft:#f3dcd0;--accent-ink:#6e1212;
+    --accent-2:#c8a03a;
+    --role:#8b2c2c;--role-soft:#f3d7d0;
+    --npc:#7d6a3a;--npc-soft:#ece2c6;
+    --line:rgba(120,70,20,.14);
+    --line-strong:rgba(120,70,20,.26);
+    --heart:#b22222;
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro","PingFang SC","Songti SC","Helvetica Neue",sans-serif;
+    -webkit-tap-highlight-color:transparent;
+    transition:background .35s ease,color .35s ease;
+  }
+  html{background:var(--bg)}
+  #app{
+    position:absolute;inset:0;
+    padding:calc(var(--ai-phone-game-safe-top,0px) + 8px) calc(var(--ai-phone-game-safe-right,10px) + 12px)
+             calc(var(--ai-phone-game-safe-bottom,0px) + 8px) calc(var(--ai-phone-game-safe-left,10px) + 12px);
+    display:flex;flex-direction:column;gap:8px;
+  }
+  button{border:none;background:none;font-family:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+
+  /* ── 顶部：像一张旧书签 ── */
+  .topbar{
+    display:flex;align-items:center;gap:10px;
+    padding:10px 14px;border-radius:var(--radius);
+    background:var(--bg-2);border:1px solid var(--line);
+    font-size:11.5px;color:var(--ink-2);
+    box-shadow:var(--shadow-sm);
+    letter-spacing:.03em;
+  }
+  .topbar .ep{
+    color:var(--accent);font-weight:700;letter-spacing:.08em;
+    padding:2px 8px;border-radius:6px;background:var(--accent-soft);
+  }
+  .topbar .scene{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .topbar .heart{color:var(--heart);font-weight:600;letter-spacing:.04em}
+  .topbar .heart.empty{color:var(--ink-3)}
+  .topbar .risk{color:var(--accent-2);font-weight:600}
+  .topbar .risk.danger{color:#d62f3e}
+  .topbar .clue{color:var(--accent);font-weight:600}
+  .topbar .hidden{display:none}
+
+  /* ── 消息流：纸感气泡 ── */
+  .stream{flex:1;overflow-y:auto;padding:6px 0 2px}
+  .stream::-webkit-scrollbar{width:3px}
+  .stream::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
+  .msg{display:flex;gap:8px;margin:10px 0;animation:in .22s cubic-bezier(.2,.8,.2,1)}
+  @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  .msg .ava{
+    flex:0 0 34px;width:34px;height:34px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;font-size:15px;
+    background:var(--bg-3);
+  }
+  .msg .body{flex:1;min-width:0}
+  .msg .who{
+    font-size:10px;color:var(--ink-3);margin:0 0 3px 2px;letter-spacing:.04em;
+    display:flex;gap:5px;align-items:center;
+  }
+  .msg .who .role-tag{
+    font-size:9px;padding:1px 7px;border-radius:99px;letter-spacing:.06em;
+    background:var(--bg-3);color:var(--ink-2);
+  }
+  .msg .who .outfit-tag{
+    font-size:9px;padding:1px 7px;border-radius:99px;letter-spacing:.04em;
+    background:var(--role-soft);color:var(--role);
+    max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:help;
+  }
+  .msg .txt{
+    padding:10px 13px;border-radius:16px;
+    background:var(--bg-2);border:1px solid var(--line);
+    font-size:13.5px;line-height:1.7;color:var(--ink-2);word-break:break-word;
+    box-shadow:var(--shadow-sm);
+  }
+
+  /* 旁白 */
+  .msg.system .ava{background:transparent;color:var(--ink-3);font-size:11px;border:1px dashed var(--line-strong)}
+  .msg.system .who{color:var(--ink-3)}
+  .msg.system .txt{
+    background:transparent;border-style:dashed;border-color:var(--line-strong);
+    color:var(--ink-3);font-style:italic;font-size:12.5px;box-shadow:none;
+  }
+
+  /* 玩家（右对齐，用 accent 色） */
+  .msg.player{flex-direction:row-reverse}
+  .msg.player .ava{background:var(--accent);color:var(--accent-soft)}
+  .msg.player .body{align-items:flex-end;display:flex;flex-direction:column}
+  .msg.player .who{justify-content:flex-end}
+  .msg.player .txt{
+    background:var(--accent);color:#fff;border-color:transparent;
+    border-bottom-right-radius:4px;
+  }
+  .msg.player .who .role-tag,.msg.player .who .outfit-tag{background:transparent;color:var(--ink-3)}
+
+  /* 角色（柔和角色色头像） */
+  .msg.char .ava{
+    background:linear-gradient(135deg,var(--role),color-mix(in srgb,var(--role) 70%,white));
+    color:#fff;
+  }
+  .msg.char .who{color:var(--role);font-weight:600}
+  .msg.char .txt{border-left:2px solid var(--role);background:var(--role-soft);color:var(--ink)}
+
+  /* NPC（冷灰，和角色区分） */
+  .msg.npc .ava{background:var(--npc-soft);color:var(--npc);border:1px solid var(--line-strong)}
+  .msg.npc .who{color:var(--npc);font-weight:500}
+  .msg.npc .txt{background:var(--bg-2);color:var(--ink-2)}
+
+  /* cutscene：开场旁白大卡 */
+  .msg.cutscene{margin:18px 4px 22px;animation:cut .6s cubic-bezier(.2,.8,.2,1)}
+  @keyframes cut{
+    from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}
+  }
+  .msg.cutscene .ava{
+    background:var(--accent);color:#fff;font-size:11px;
+    box-shadow:0 2px 6px color-mix(in srgb,var(--accent) 35%,transparent);
+  }
+  .msg.cutscene .txt{
+    background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 25%,transparent);
+    color:var(--accent-ink);font-style:normal;font-size:13px;line-height:1.9;
+    padding:14px 16px;border-radius:var(--radius);box-shadow:var(--shadow-md);
+  }
+  .msg.cutscene .who{color:var(--accent-ink);font-weight:600;letter-spacing:.08em}
+
+  /* ── 选项按钮 ── */
+  .opts{display:flex;flex-direction:column;gap:7px;margin:12px 0 6px}
+  .opt{
+    display:block;width:100%;text-align:left;
+    padding:12px 15px;border-radius:var(--radius-lg);
+    background:var(--bg-2);border:1px solid var(--line);
+    font-size:13px;color:var(--ink);letter-spacing:.01em;
+    transition:background .15s,border-color .15s,transform .08s;
+    box-shadow:var(--shadow-sm);
+  }
+  .opt:active{transform:scale(.985);background:var(--bg-3)}
+  .opt.primary{
+    background:var(--accent);color:#fff;border-color:transparent;
+    box-shadow:0 2px 8px color-mix(in srgb,var(--accent) 40%,transparent);
+  }
+  .opt.primary:active{opacity:.9}
+  .opt[disabled]{opacity:.35;color:var(--ink-3)}
+
+  /* ── 输入 + 存档 ── */
+  .input-bar{display:flex;gap:8px;align-items:flex-end;margin-top:10px}
+  .input-bar textarea{
+    flex:1;resize:none;min-height:42px;max-height:90px;
+    border-radius:var(--radius-lg);padding:10px 15px;font-size:13px;line-height:1.5;
+    background:var(--bg-2);border:1px solid var(--line);color:var(--ink);font-family:inherit;
+    transition:border-color .15s,box-shadow .15s;
+  }
+  .input-bar textarea::placeholder{color:var(--ink-3)}
+  .input-bar textarea:focus{outline:none;border-color:var(--accent);
+    box-shadow:0 0 0 3px var(--accent-soft)}
+  .input-bar .send{
+    flex:none;border-radius:var(--radius-lg);padding:10px 16px;
+    background:var(--accent);color:#fff;font-size:13px;font-weight:600;
+    box-shadow:0 2px 6px color-mix(in srgb,var(--accent) 35%,transparent);
+  }
+  .input-bar .send:active{opacity:.85}
+
+  .minis{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+  .minis button{
+    padding:6px 11px;border-radius:99px;font-size:11.5px;letter-spacing:.02em;
+    background:var(--bg-2);border:1px solid var(--line);color:var(--ink-2);
+    transition:background .12s,color .12s;
+  }
+  .minis button:active{background:var(--bg-3);color:var(--ink)}
+  .minis .right{margin-left:auto}
+
+  .typing{
+    color:var(--ink-3);font-size:11.5px;margin:6px 0 0 4px;font-style:italic;letter-spacing:.04em;
+  }
+
+  /* ── 面板 ── */
+  .overlay{
+    position:absolute;inset:0;
+    background:rgba(0,0,0,.38);backdrop-filter:blur(6px);
+    display:flex;align-items:flex-end;justify-content:center;
+    animation:fadeIn .2s ease;z-index:10;
+  }
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  .panel{
+    width:100%;max-width:480px;max-height:86vh;overflow:auto;
+    background:var(--bg-2);border-top-left-radius:22px;border-top-right-radius:22px;
+    padding:20px 18px 24px;box-shadow:0 -4px 24px rgba(0,0,0,.15);
+    animation:slideUp .28s cubic-bezier(.2,.8,.2,1);
+  }
+  @keyframes slideUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+  .panel h3{color:var(--ink);font-size:16px;margin-bottom:12px;font-weight:700;letter-spacing:.02em}
+  .panel p,.panel li{color:var(--ink-2);font-size:13px;line-height:1.75}
+  .panel button{
+    padding:11px 22px;border-radius:var(--radius-lg);background:var(--accent);color:#fff;font-size:13px;font-weight:600;
+  }
+  .panel button:active{opacity:.85}
+  .panel button.ghost{background:var(--bg-3);color:var(--ink-2);border:1px solid var(--line);border-radius:var(--radius-lg)}
+  .panel .row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .panel .row button{flex:1;min-width:120px}
+
+  .char-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:10px;margin-top:10px}
+  .char-card{
+    padding:12px 8px;border-radius:var(--radius);
+    background:var(--bg);border:1px solid var(--line);
+    text-align:center;font-size:12px;color:var(--ink-2);cursor:pointer;
+    transition:border-color .15s,background .15s,transform .1s;
+  }
+  .char-card:active{transform:scale(.97)}
+  .char-card .emoji{font-size:24px;display:block;margin-bottom:3px}
+  .char-card.selected{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+  .char-card .outfit{font-size:9px;color:var(--ink-3);margin-top:3px;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  .theme-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .theme-card{
+    padding:16px 12px;border-radius:var(--radius);cursor:pointer;text-align:center;
+    border:1px solid var(--line);background:var(--bg);
+    transition:transform .15s,border-color .15s,box-shadow .15s;
+  }
+  .theme-card:active{transform:scale(.97)}
+  .theme-card.selected{border-color:var(--accent);background:var(--accent-soft);box-shadow:var(--shadow-md)}
+  .theme-card .emoji{font-size:32px;display:block;margin-bottom:6px}
+  .theme-card h4{font-size:13.5px;color:var(--ink);font-weight:700;margin-bottom:2px}
+  .theme-card p{font-size:10.5px;color:var(--ink-3);line-height:1.5}
+
+  .ending{text-align:center;padding:20px 12px}
+  .ending .big{font-size:48px;margin-bottom:8px;line-height:1}
+  .ending h3{color:var(--ink);font-size:18px;font-weight:700}
+  .ending p{color:var(--ink-2);font-size:13px;margin-top:8px}
+
+  .hidden{display:none !important}
+
+  /* 剧本选择时的小预览颜色 */
+  .theme-card[data-show="mingchacao"] .emoji{text-shadow:0 2px 6px rgba(139,90,43,.3)}
+  .theme-card[data-show="cyberroom"] .emoji{text-shadow:0 2px 10px rgba(61,214,255,.4)}
+  .theme-card[data-show="magicschool"] .emoji{text-shadow:0 2px 8px rgba(107,78,174,.3)}
+  .theme-card[data-show="courtintrigue"] .emoji{text-shadow:0 2px 6px rgba(178,34,34,.3)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <span class="ep" id="epTxt">EP 1</span>
+    <span class="scene" id="sceneTxt">剧本加载中...</span>
+    <span class="clue hidden" id="clueTxt"></span>
+    <span class="risk hidden" id="riskTxt"></span>
+    <span class="heart" id="heartTxt">❤❤❤</span>
+  </div>
+
+  <div class="stream" id="stream"></div>
+  <div class="opts" id="opts"></div>
+
+  <div class="input-bar">
+    <textarea id="userInput" placeholder="说点什么 / 做什么..." rows="1"></textarea>
+    <button class="send" id="btnSend">发送</button>
+  </div>
+  <div class="minis">
+    <button id="btnSave">💾 存档</button>
+    <button id="btnLoad">📂 读档</button>
+    <button id="btnClues">🔍 我查到的</button>
+    <button id="btnCast">👗 全员穿搭</button>
+    <button class="right" id="btnNew">🔄 换剧本</button>
+  </div>
+  <div class="typing hidden" id="typing">戏班子正在对台词……</div>
+</div>
+
+<div id="overlay" class="overlay hidden"></div>
+
+<script>
+const A = window.AiPhoneGame;
+const $ = (s) => document.querySelector(s);
+const rand = (n) => Math.floor(Math.random()*n);
+const pick = (arr) => arr[rand(arr.length)];
+
+/* ══════════════════════════════════════
+   剧本库（每个剧本 2-6 节拍不等，可变节奏）
+   ══════════════════════════════════════ */
+const SHOWS = [
+  {
+    id:"mingchacao", title:"民国茶馆 · 1927", emoji:"🍵",
+    scenes:["上海公共租界","下午三点","窗外下着小雨"],
+    player:{ name:"你", role:"北方逃下来的神秘旅人", icon:"🧳" },
+    casts:[
+      { role:"茶馆老板娘", outfitPool:["湖蓝绸缎长衫配银手镯","墨绿棉麻旗袍挽着发髻","暗红织锦短打外罩羊毛坎肩"] },
+      { role:"女学生", outfitPool:["白色棉麻旗袍藏着传单","蓝色布裙配辫子和红绳","灰色西装裙提着牛皮书袋"] },
+    ],
+    npcs:[
+      { role:"店小二", icon:"🧑", outfit:"灰色短打 + 白色围裙" },
+      { role:"门口的巡捕", icon:"👮", outfit:"藏青制服 + 大檐帽" },
+    ],
+    cutscene:"雨丝斜斜打在窗玻璃上，把街面洇成灰色。你攥着怀里的信封，从推门的铜铃下踏进这间茶馆。空气里飘着乌龙茶和旧木头的味道。柜台后那个穿湖蓝长衫的女人抬起头，用一双精明的眼睛打量了你两秒。",
+    // beats：每拍 1-4 个选项，primary 标 true 不是固定索引
+    beats:[
+      { q:"老板娘朝你招招手。你走进茶馆，找个位置坐下。",
+        opts:[
+          { label:"点一壶最便宜的茶，躲在角落", primary:true, clues:["茶馆角落里有个上锁的木柜"] },
+          { label:"我想找个靠窗的位置", clues:["窗外有个穿风衣的人在盯梢"] },
+          { label:"老板娘借我火，想抽根烟" }
+        ],
+        reply:"老板娘把茶壶推到你面前，动作轻得像故意慢了半拍。"
+      },
+      { q:"角落里，穿白旗袍的女学生不时朝门口张望，手里攥着什么。",
+        opts:[
+          { label:"走过去搭个话", clues:["她攥着的是传单"] },
+          { label:"继续喝茶，假装没看见", primary:true },
+          { label:"用余光留意她的方向" }
+        ],
+        replyTemplate:(c)=> pick([
+          `${c?.role||"老板娘"}的茶碗顿了一下。`,
+          `雨又大了。${c?.role||"掌柜的"}不动声色地把茶壶往你这边推了推。`,
+          `谁也没说话，但空气里多了点什么。`
+        ])
+      },
+      { q:"巡捕推门进来，把伞靠在门边。「例行检查，身份证拿出来。」",
+        opts:[
+          { label:"配合地掏出证件", primary:true, risk:-1, clueUsed:"窗外盯梢人" },
+          { label:"装作手忙脚乱掏半天", risk:+1 },
+          { label:"突然一拍桌子说他踩脏了地板", risk:+2 }
+        ],
+        reply:"巡捕狐疑地扫了你一眼，又扫了扫角落里的女学生。"
+      },
+      // 这个剧本有 4 节拍，节奏中等
+      { q:"女学生趁巡捕不注意，把一张叠得很整齐的纸塞在你茶杯底下。",
+        opts:[
+          { label:"打开看看", clues:["纸里写着接头暗号"] },
+          { label:"立刻把纸塞进嘴里", primary:true, risk:-1 },
+          { label:"等她走了再看" }
+        ],
+        reply:"老板娘在远处看见了这一幕，轻轻叹了口气。「年轻人啊年轻人……」"
+      }
+    ],
+    // char 主动分支（低概率）
+    charInterventions:[
+      { trigger:"玩家想冲出去帮女学生", role:"茶馆老板娘", action:"一把按住你的胳膊：「别慌，他马上就走。」" }
+    ],
+    ending:{ good:"你带走了那封信，雨停的时候已经在去码头的路上。远处传来汽笛声，像是新的开始。", bad:"那封信最终没能送出去，但老板娘把你藏在后院杂物间躲过了一劫。你欠她的，以后慢慢还。" }
+  },
+  {
+    id:"cyberroom", title:"赛博公寓 · 2089", emoji:"🌃",
+    scenes:["新东京·高层出租公寓","凌晨 2:14","霓虹从窗外照进来"],
+    player:{ name:"你", role:"刚搬来的前黑客，被仇家盯上", icon:"🕶️" },
+    casts:[
+      { role:"隔壁屋的医生", outfitPool:["褪色白大褂配赛博义眼","紧身运动服提着医疗箱","灰色连帽衫脖子上挂着听诊器"] },
+      { role:"深夜便利店员", outfitPool:["印着便利店logo的蓝围裙","朋克风皮夹克配紫色头发","宽松卫衣露出手腕上的机械臂"] },
+    ],
+    npcs:[
+      { role:"走廊的保安", icon:"💂", outfit:"黑色制服 + 战术护目镜" },
+      { role:"送货的无人机", icon:"🛸", outfit:"嗡嗡作响的四旋翼 + 红色指示灯" },
+    ],
+    cutscene:"你把最后一个搬家纸箱踢进门时，发现门没锁。房间里亮着一盏小台灯——你没开。走廊尽头的自动贩卖机还在叮当地出货。窗外的新东京像一幅融化的电子画。你听见隔壁有人在低声咳嗽，咳了很久。",
+    beats:[
+      { q:"门口传来三下极有规律的敲门声。",
+        opts:[
+          { label:"假装不在家，把灯熄了", primary:true, risk:-1, clues:["走廊的自动贩卖机还在亮着"] },
+          { label:"隔着门问是谁", risk:0 },
+          { label:"猛地拉开门", risk:+2 }
+        ],
+        reply:"门外沉默了三秒。然后是脚步声，往走廊尽头去了。"
+      },
+      { q:"你走到走廊，看见隔壁屋的门半开着。一个男人正在搬一个很重的箱子。",
+        opts:[
+          { label:"过去搭把手", primary:true, clues:["箱子上印着医疗标识"] },
+          { label:"点个头继续去接水", risk:0 },
+          { label:"假装没看见，快步回屋", risk:-1 }
+        ],
+        reply:"男人抬起头，你看见他右眼的义眼闪过一道红光。「……谢谢。刚搬来？」"
+      },
+      { q:"凌晨三点，你收到一条加密消息：「别信穿白大褂的。」",
+        opts:[
+          { label:"记住这句话，先不动声色", primary:true, clues:["发信人 IP 在隔壁"] },
+          { label:"立刻去问问隔壁医生", risk:+1 },
+          { label:"删掉消息当没看见", risk:-1 }
+        ],
+        reply:"走廊的灯闪了一下，然后恢复正常。"
+      },
+      { q:"第二天早上，便利店员给你递咖啡的时候，多塞了一张纸条。",
+        opts:[
+          { label:"揣进兜里回去再看", primary:true, clues:["纸条上写着「今天别回公寓」"] },
+          { label:"当场打开", risk:0 },
+          { label:"还给她，说她认错人了", risk:-1 }
+        ],
+        reply:"她笑了一下，紫色头发在晨光里晃。「小心点，新邻居。」"
+      }
+    ],
+    charInterventions:[
+      { trigger:"玩家想追问加密消息来源", role:"便利店员", action:"轻轻按了按你的手腕：「别问。知道得越少越安全。」" }
+    ],
+    ending:{ good:"你找到了那串追杀者的IP，把他们引去了相反的方向。新东京的霓虹依旧亮着。", bad:"你没能躲过这一劫，但隔壁医生把你推进了一台医疗舱。醒来时，你变成了另一个人。" }
+  },
+  {
+    id:"magicschool", title:"魔法学院 · 西历 892", emoji:"🏫",
+    scenes:["晨星学院·主塔","第一天开学","飘着魔法星星的校园"],
+    player:{ name:"你", role:"从地球穿越而来的『普通』新生", icon:"✨" },
+    casts:[
+      { role:"高冷的风系学姐", outfitPool:["银白长袍配银扣腰带","靛蓝披风别着羽毛胸针","简洁灰袍但领上绣着星纹"] },
+      { role:"热情的地精室友", outfitPool:["宽大的学院袍裤脚卷着","红绿格子毛衣叠在长袍上","圆眼镜 + 满身口袋"] },
+    ],
+    npcs:[
+      { role:"严厉的大魔导士", icon:"🧙", outfit:"紫色尖顶帽 + 金色星纹长袍" },
+      { role:"会说话的画框", icon:"🖼️", outfit:"画框本身就是一位老校长的油画" },
+    ],
+    cutscene:"你从衣柜里爬出来的时候，脑袋先撞到了天花板。不是你的卧室——头顶是拱形石拱，窗洞里飘进来一片发光的蒲公英。你后来才知道，这是魔法学院最传统的入学方式：从衣柜里掉下来。",
+    // 这个剧本只有 3 节拍——短节奏，有点急
+    beats:[
+      { q:"一位穿靛蓝披风的女生从走廊那头走过来，用一种看傻子的眼神看着你。",
+        opts:[
+          { label:"问她这是哪里", primary:true, clues:["走廊尽头挂着「晨星学院」的牌子"] },
+          { label:"假装很镇定地整理袍子", risk:0 },
+          { label:"直接问她你是不是死了", risk:+1 }
+        ],
+        reply:"她愣了一下，嘴角微微上扬。「新的？你从哪个衣柜里出来的？」"
+      },
+      { q:"地精室友抱着一堆书撞进门来，看见你瞬间眼睛亮了。",
+        opts:[
+          { label:"礼貌地打个招呼，自我介绍", primary:true, clues:["他的书上写着「初级传送术」"] },
+          { label:"问他能不能把书放小点声", risk:0 },
+          { label:"继续研究发光的蒲公英", risk:-1 }
+        ],
+        reply:"他把书砸在桌上，从怀里掏出一颗会发光的石头。「我们是室友啦！我叫格罗！」"
+      },
+      { q:"大魔导士走进礼堂，空气瞬间安静。然后，画框里的老校长突然对画框外的你说了一句话。",
+        opts:[
+          { label:"装作没听见", primary:true },
+          { label:"转头看画框", clues:["画框里的校长眼睛眨了一下"] },
+          { label:"低声问他说什么", risk:+1 }
+        ],
+        reply:"「……孩子。你不属于这里。但你暂时回不去。」画框里的眼睛眨了一下。"
+      }
+    ],
+    charInterventions:[
+      { trigger:"玩家想追问老校长说什么", role:"风系学姐", action:"轻轻碰了下你的胳膊：「别在这儿听画框说话。大魔导士会注意到的。」" }
+    ],
+    ending:{ good:"你在期末考试里用地球的物理知识打败了对手，风系学姐第一次对你笑了。", bad:"你没能等到回家的方法，但你决定先好好上完这一学期再说。" }
+  },
+  {
+    id:"courtintrigue", title:"朝堂风云 · 大周", emoji:"🏯",
+    scenes:["皇宫后园","御花园的廊下","夕阳斜照"],
+    player:{ name:"你", role:"刚从江南调进京城的小官，卷入了皇子党争", icon:"📜" },
+    casts:[
+      { role:"微服的七皇子", outfitPool:["半旧青布长袍","素白锦袍无纹饰","深灰便服腰间只系一条丝绦"] },
+      { role:"来历不明的女刺客", outfitPool:["月白劲装配窄腰","黑衣面罩只露一双眼","侍女装束但走路带风"] },
+    ],
+    npcs:[
+      { role:"洒扫的老太监", icon:"🧓", outfit:"灰布长袍 + 腰挂拂尘" },
+      { role:"御花园的花匠", icon:"👨‍🌾", outfit:"短褐 + 沾泥的布鞋" },
+    ],
+    cutscene:"宫里的廊柱漆成朱红色，在夕阳下晃眼。你刚从江南任上被召回，还没搞清楚状况，就被引到了后园。一个穿青布长袍的年轻男人正背对着你赏花。他转过身来的时候，你看见他腰间系着一块羊脂玉佩——那不是寻常人能戴得起的。",
+    // 这个剧本有 5 节拍——最长、最厚重
+    beats:[
+      { q:"七皇子没架子地招呼你坐下，还给你倒了杯茶。",
+        opts:[
+          { label:"老老实实坐下来，谢过", primary:true },
+          { label:"跪下谢恩", risk:+1 },
+          { label:"推辞说不敢当", risk:-1 }
+        ],
+        reply:"他笑了笑，眼角的纹路里藏着某种你读不懂的东西。「我听说江南的稻子今年长得好。」"
+      },
+      { q:"廊下的转角处，一个蒙着面的身影一闪而过。",
+        opts:[
+          { label:"假装没看见，继续喝茶", primary:true, clues:["她腰上挂着的是宫里专用的绣囊"] },
+          { label:"追上去看看", risk:+2 },
+          { label:"立刻提醒皇子", risk:+1 }
+        ],
+        reply:"皇子的手指轻轻叩了叩茶碗边缘。「……你看见了？」他的声音很轻。"
+      },
+      { q:"夜里，你在住处收到一封没有署名的信。",
+        opts:[
+          { label:"仔细读一遍，把信烧掉", primary:true, clues:["信里写着：七皇子不是你以为的那样"] },
+          { label:"烧掉它，连想都不敢想", risk:-1 },
+          { label:"偷偷送给上面的人", risk:+2 }
+        ],
+        reply:"信里只写了一句话。墨迹还没干。"
+      },
+      { q:"第三天的朝会上，七皇子当众举荐了你。",
+        opts:[
+          { label:"跪下谢主隆恩，接受举荐", primary:true, risk:-1, clueUsed:"信上的话" },
+          { label:"推辞说自己才疏学浅", risk:+1 },
+          { label:"接受但心里警觉", risk:0 }
+        ],
+        reply:"散朝后，那个蒙面身影在你必经之路的拐角停了一下，丢下一样东西。"
+      },
+      { q:"你捡起来一看——是一把匕首，上面刻着七皇子的私印。",
+        opts:[
+          { label:"立刻去找七皇子对质", primary:true, clues:["匕首是被掉包的——这个印章半年前才启用"] },
+          { label:"把匕首藏起来", risk:-1 },
+          { label:"交给女刺客让她帮你看", risk:+1 }
+        ],
+        replyTemplate:(c)=> pick([
+          `${c?.role||"老太监"}叹了口气：「朝堂上哪有干净的刀啊。」`,
+          `夕阳把廊柱的朱红洇成了血色。`,
+          `远处传来钟声，又沉又重。`
+        ])
+      }
+    ],
+    charInterventions:[
+      { trigger:"玩家想把匕首交给上面的人", role:"女刺客", action:"突然从廊柱后走出来：「你找死？那把匕首是掉包的——你被当成旗子了。」" }
+    ],
+    ending:{ good:"你帮七皇子躲过了一场暗杀，虽然你至今不确定他是不是值得。但江南的家人总算安全了。", bad:"你站错了队。临刑前最后一眼，你看见那蒙面女刺客在人群里，眼睛里有什么东西一闪而过。" }
+  },
+];
+
+/* ── 状态（加线索库 + 风险值 + 玩家选了什么选项的历史，用于 char 提议联动） ── */
+const state = {
+  show:null, cast:[], npcs:[], ep:0, beatIdx:0,
+  aff:3, risk:0, clues:[], over:false,
+  lastChoice:null, // 上一个选的 opt 对象（含 risk / clues）
+};
+
+const stream = $("#stream");
+
+/* ── 应用主题（剧本一换，整个 UI 的颜色自动跟着变） ── */
+function applyShowTheme(show){
+  document.documentElement.dataset.show = show ? show.id : "";
+}
+
+/* ── 消息生成 ── */
+function addMsg(who, txt, kind="char", extra={}){
+  const div = document.createElement("div");
+  div.className = `msg ${kind}`;
+  const avatar = who.avatar || who.icon || "🩷";
+  const roleTag = extra.role ? `<span class="role-tag">${extra.role}</span>` : "";
+  const outfitTag = extra.outfit ? `<span class="outfit-tag" title="穿搭：${extra.outfit}">👗 ${extra.outfit.slice(0,10)}${extra.outfit.length>10?"…":""}</span>` : "";
+  if(kind==="system") div.innerHTML = `<div class="ava">●</div><div class="body"><div class="who">旁白</div><div class="txt"></div></div>`;
+  else if(kind==="cutscene") div.innerHTML = `<div class="ava">▶</div><div class="body"><div class="who">这一幕的开场</div><div class="txt"></div></div>`;
+  else if(kind==="player") div.innerHTML = `<div class="ava">你</div><div class="body"><div class="who">你${roleTag}${outfitTag}</div><div class="txt"></div></div>`;
+  else div.innerHTML = `<div class="ava">${avatar}</div><div class="body"><div class="who">${who.name}${roleTag}${outfitTag}</div><div class="txt"></div></div>`;
+  div.querySelector(".txt").textContent = txt;
+  stream.appendChild(div);
+  stream.scrollTop = stream.scrollHeight;
+}
+
+function addOpts(opts){
+  const box = $("#opts"); box.innerHTML = "";
+  opts.forEach((o)=>{
+    const b = document.createElement("button");
+    const label = typeof o==="string" ? o : o.label;
+    const isPrimary = typeof o==="object" && o.primary;
+    const riskIcon = typeof o==="object" && o.risk ? (o.risk>0 ? " ⚠" : "") : "";
+    const clueIcon = typeof o==="object" && o.clues && o.clues.length ? ` 🔍` : "";
+    b.className = "opt" + (isPrimary ? " primary":"");
+    b.textContent = label + riskIcon + clueIcon;
+    b.onclick = ()=>{ box.innerHTML = ""; resolveBeat(state.beatIdx, o); };
+    box.appendChild(b);
+  });
+}
+
+function renderTop(){
+  $("#epTxt").textContent = "EP " + (state.ep+1);
+  const s = state.show;
+  let txt = s ? s.title : "...";
+  if(s && s.scenes) txt += " · " + s.scenes[Math.min(state.beatIdx, s.scenes.length-1)];
+  $("#sceneTxt").textContent = txt;
+  $("#heartTxt").textContent = "❤".repeat(Math.max(0,state.aff)) + "♡".repeat(Math.max(0,3-state.aff));
+  $("#heartTxt").classList.toggle("empty", state.aff<=1);
+  const riskBad = state.risk >= 2;
+  $("#riskTxt").textContent = riskBad ? `⚠ 风险 ${state.risk}` : (state.risk>0 ? `⚠ ${state.risk}` : "");
+  $("#riskTxt").classList.toggle("hidden", state.risk<=0);
+  $("#riskTxt").classList.toggle("danger", riskBad);
+  $("#clueTxt").textContent = state.clues.length ? `🔍 ${state.clues.length}线索` : "";
+  $("#clueTxt").classList.toggle("hidden", state.clues.length===0);
+}
+
+/* ── 选剧本 ── */
+function pickShow(){
+  return new Promise(resolve=>{
+    const o = $("#overlay"); o.classList.remove("hidden");
+    o.innerHTML = `<div class="panel"><h3>🎬 今天演哪出？</h3>
+      <p style="margin-bottom:12px">每次换剧本，你的小伙伴会自动分配不同身份和穿搭。</p>
+      <div class="theme-grid" id="tg"></div></div>`;
+    const g = $("#tg");
+    SHOWS.forEach(s=>{
+      const d = document.createElement("div");
+      d.className = "theme-card";
+      d.dataset.show = s.id;
+      d.innerHTML = `<span class="emoji">${s.emoji}</span><h4>${s.title}</h4><p>${s.scenes[0]}<br>${s.player.role}</p>`;
+      d.onclick = ()=>{ o.classList.add("hidden"); resolve(s); };
+      g.appendChild(d);
+    });
+  });
+}
+
+/* ── 邀请角色 + 分配身份 + 随机穿搭 ── */
+async function inviteCast(){
+  let list = [];
+  try{ list = await A.listAvailableCharacters();}catch(e){list=[];}
+  if(!list || list.length===0) return startSolo();
+
+  const o = $("#overlay"); o.classList.remove("hidden");
+  const sel = new Set();
+  const available = list.slice(0, state.show.casts.length + 3);
+  o.innerHTML = `<div class="panel">
+    <h3>💌 选角色入戏</h3>
+    <p style="margin-bottom:4px">${state.show.title} 需要 ${state.show.casts.length} 位主演。</p>
+    <p style="font-size:11px;color:var(--ink-3);margin-bottom:12px">系统会自动给他们分配身份和穿搭。</p>
+    <div class="char-grid" id="cg"></div>
+    <div class="row"><button id="go" disabled>开始开拍</button><button class="ghost" id="solo">solo 看戏</button></div>
+  </div>`;
+  const g = $("#cg");
+  available.forEach(c=>{
+    const div = document.createElement("div");
+    div.className = "char-card";
+    div.innerHTML = `<span class="emoji">${c.avatar || "🩷"}</span>${c.name}<div class="outfit" id="out${c.id}">穿：${pick(state.show.casts).outfitPool.slice(0,2).join("/")}</div>`;
+    div.onclick = ()=>{
+      if(sel.has(c.id)){sel.delete(c.id);div.classList.remove("selected");}
+      else{if(sel.size>=state.show.casts.length)return;sel.add(c.id);div.classList.add("selected");}
+      $("#go").disabled = sel.size!==state.show.casts.length;
+    };
+    g.appendChild(div);
+  });
+  $("#go").onclick = async ()=>{
+    o.classList.add("hidden");
+    const picked = list.filter(c=>sel.has(c.id));
+    state.cast = picked.map((c,i)=>{
+      const castRole = state.show.casts[i];
+      const outfit = pick(castRole.outfitPool);
+      return { _id:c.id, name:c.name, avatar:c.avatar||"🩷", role:castRole.role, outfit };
+    });
+    state.npcs = state.show.npcs.map(n=>({name:n.role, icon:n.icon, outfit:n.outfit}));
+    for(const c of state.cast){
+      const m = await llmSay(c, `你要演的角色：「${c.role}」，今天的穿搭：${c.outfit}。用${c.name}的语气，说一句准备好入场的话，12字以内。只输出那句话。`);
+      addMsg(c, m, "char", {role:c.role, outfit:c.outfit});
+      await new Promise(r=>setTimeout(r,600));
+    }
+    await new Promise(r=>setTimeout(r,400));
+    startShow();
+  };
+  $("#solo").onclick = ()=>{ o.classList.add("hidden"); startSolo(); };
+}
+function startSolo(){
+  state.cast = [];
+  state.npcs = state.show.npcs.map(n=>({name:n.role, icon:n.icon, outfit:n.outfit}));
+  addMsg("system","（你自己一个人看戏，NPC 会陪你说话）");
+  startShow();
+}
+
+/* ── LLM 调用 ── */
+async function llmSay(c,prompt){
+  if(!c._id) return "...";
+  try{
+    const r = await A.callLLM({characterId:c._id, messages:[
+      {role:"system", content:`你是${c.name}。今天你在演一部叫「${state.show.title}」的短剧，你的角色是「${c.role}」，你穿的是：${c.outfit}。请你用${c.name}平时的语气说一句话，在当前场景下最合理的反应，不超过18字。只输出这句话本身，不要加任何前缀或引号。`},
+      {role:"user", content:prompt},
+    ]});
+    return (r && r.content ? r.content : "...").slice(0,60);
+  }catch(e){ return "..."; }
+}
+async function npcSay(npc,prompt){
+  try{
+    const r = await A.callGlobalLLM({messages:[
+      {role:"system", content:`你是${state.show.title}里的NPC：${npc.name}，你穿的是${npc.outfit}。用最贴合这个NPC身份的语气说一句话，简短，不超过20字。只输出这句话。`},
+      {role:"user", content:prompt},
+    ]});
+    return (r && r.content ? r.content : "...").slice(0,60);
+  }catch(e){ return "..."; }
+}
+
+/* ── 开场 ── */
+async function startShow(){
+  renderTop();
+  addMsg("system", `🎬 剧本：${state.show.title}`);
+  addMsg({icon:"🎞️"}, state.show.cutscene, "cutscene");
+  const sceneTxt = state.show.scenes.join("，");
+  addMsg("system", `场景：${sceneTxt}`);
+  for(const c of state.cast){
+    addMsg("system", `${c.name} 饰演「${c.role}」 · 穿 ${c.outfit}`);
+    await new Promise(r=>setTimeout(r,250));
+  }
+  await new Promise(r=>setTimeout(r,500));
+  runBeat(0);
+}
+
+/* ── 剧情节拍 · 协作模式 v2 ── */
+async function runBeat(idx){
+  if(!state.show) return;
+  const beats = state.show.beats;
+  if(idx >= beats.length) return ending();
+  const beat = beats[idx];
+  state.beatIdx = idx;
+  renderTop();
+
+  addMsg({icon:"📖"}, beat.q, "cutscene");
+
+  // ═══ 队伍商议 ═══
+  addMsg("system","👥 队伍先商议一下——");
+  const proposals = [];
+  for(const c of state.cast){
+    const m = await llmSay(c, `当前场景：${beat.q.slice(0,30)}。你是${c.role}，你观察到了什么细节？你建议大家怎么做？用一句话，先讲观察到的细节，再提建议。不超过25字。`);
+    addMsg(c, m, "char", {role:c.role, outfit:c.outfit});
+    await new Promise(r=>setTimeout(r,550));
+
+    // char 额外提一个具体建议（注入选项池）
+    const prop = await llmSay(c, `当前场景：${beat.q.slice(0,30)}。你会建议玩家立刻做什么具体的动作？用一句话，像选项按钮那样，不超过16字。`);
+    if(prop && prop.length > 3) proposals.push({ from:c, label:prop.trim() });
+    await new Promise(r=>setTimeout(r,300));
+  }
+  // NPC 偶尔也插嘴观察
+  if(Math.random()<.55 && state.npcs.length){
+    const npc = pick(state.npcs);
+    const m = await npcSay(npc, `当前场景：${beat.q.slice(0,30)}。你作为${npc.name}，你注意到了什么旁人没注意的细节？说一句话。`);
+    addMsg({name:npc.name, icon:npc.icon}, m, "npc");
+    await new Promise(r=>setTimeout(r,400));
+  }
+
+  // ═══ 把剧本 opts（对象数组）和 char 提议混合给玩家 ═══
+  let options = (beat.opts || beat.opt || []).map(o => typeof o==="string" ? {label:o, primary:false} : o);
+  // 注入最多 2 个 char 提议
+  proposals.slice(0,2).forEach(p=>{
+    const exists = options.some(o=>o.label && o.label.includes(p.label.slice(0,6)));
+    if(!exists && p.label.length > 4){
+      options.push({
+        label: `💡 ${p.label}（${p.from.name}提议）`,
+        primary: false, fromChar: p.from.name, from:true
+      });
+    }
+  });
+  // 打乱顺序，primary 保留标记
+  options.sort(()=>Math.random()-.5);
+  addOpts(options);
+  addMsg("system","💬 也可以直接在输入框说你想怎么做 / 自己想一个做法");
+}
+
+async function resolveBeat(idx, opt){
+  const beat = state.show.beats[idx];
+  const choice = typeof opt==="string" ? opt : opt.label;
+  const isPrimary = typeof opt==="object" && opt.primary;
+  const fromChar = typeof opt==="object" ? opt.fromChar : null;
+
+  state.lastChoice = opt;
+  addMsg("player", choice, "player");
+
+  // ── char 提议被采纳 → char 额外兴奋一句 ──
+  if(fromChar){
+    const c = state.cast.find(x=>x.name===fromChar);
+    if(c){
+      const m = await llmSay(c, `玩家采纳了你建议的「${choice.slice(0,18)}」。你现在什么心情？10字以内。`);
+      addMsg(c, m, "char", {role:c.role, outfit:c.outfit});
+      await new Promise(r=>setTimeout(r,350));
+    }
+  }
+
+  // ── 剧本旁白 reply（函数或固定字符串都支持） ──
+  let reply = beat.reply;
+  if(typeof reply==="function") reply = reply(state.cast[0]);
+  addMsg({icon:"📌"}, reply || "你做出了选择，周围的人都注意到了。", "cutscene");
+
+  // ── 风险 & 线索处理 ──
+  const optRisk = typeof opt==="object" && opt.risk ? opt.risk : 0;
+  state.risk = Math.max(-3, Math.min(6, state.risk + optRisk));
+  const optClues = typeof opt==="object" && opt.clues ? opt.clues : [];
+  optClues.forEach(clue=>{
+    if(!state.clues.includes(clue)){
+      state.clues.push(clue);
+      addMsg({icon:"🔍"}, `发现：${clue}`, "system");
+    }
+  });
+  if(isPrimary) state.aff = Math.min(5, state.aff+1);
+  renderTop();
+
+  // ── char 主动截胡（charInterventions：如果玩家选的内容匹配 trigger，该角色直接发话） ──
+  const interventions = state.show.charInterventions || [];
+  const hit = interventions.find(iv => choice.includes(iv.trigger) || (beat.q.includes(iv.trigger) && Math.random()<.45));
+  if(hit){
+    const ivRole = state.cast.find(c => c.role === hit.role);
+    if(ivRole){
+      const m = await llmSay(ivRole, `当前场景下你忍不住打断。直接说/做：${hit.action}`);
+      addMsg(ivRole, m || hit.action, "char", {role:ivRole.role, outfit:ivRole.outfit});
+      await new Promise(r=>setTimeout(r,500));
+    }
+  }
+
+  // ── 所有 char 轮流表态 ──
+  for(const c of state.cast){
+    const m = await llmSay(c, `玩家选择了：${choice.slice(0,22)}。你怎么看？要不要补充什么？15字以内。`);
+    addMsg(c, m, "char", {role:c.role, outfit:c.outfit});
+    await new Promise(r=>setTimeout(r,450));
+  }
+  if(Math.random()<.4 && state.npcs.length){
+    const npc = pick(state.npcs);
+    const m = await npcSay(npc, `玩家做了：${choice.slice(0,22)}。你在旁边看见了，你会有什么反应？`);
+    addMsg({name:npc.name, icon:npc.icon}, m, "npc");
+  }
+
+  try{ await A.recordGameEvent({characterIds:state.cast.map(c=>c._id).filter(Boolean),
+    summary:`短剧「${state.show.title}」EP${idx+1}：${beat.q.slice(0,18)}... 玩家选「${choice.slice(0,22)}」${fromChar?"（采纳了"+fromChar+"的提议）":""}${optRisk?` 风险${optRisk}`:""}${optClues.length?` 获线索${optClues.length}条`:""}`}); }catch(e){}
+
+  runBeat(idx+1);
+}
+
+async function ending(){
+  state.over = true;
+  const isGood = state.aff >= 3;
+  const txt = isGood ? state.show.ending.good : state.show.ending.bad;
+
+  addMsg({icon:"🎬"}, "—— 这一集就这样结束了 ——", "cutscene");
+  addMsg({icon:"📖"}, txt, "cutscene");
+
+  for(const c of state.cast){
+    const m = await llmSay(c, `这一集结束了。结局是：${txt.slice(0,35)}...。你会用${c.name}的语气说什么收尾？15字以内。`);
+    addMsg(c, m, "char", {role:c.role, outfit:c.outfit});
+    await new Promise(r=>setTimeout(r,600));
+  }
+
+  try{ await A.recordGameEvent({characterIds:state.cast.map(c=>c._id).filter(Boolean),
+    summary:`看完短剧「${state.show.title}」，结局${isGood?"好":"坏"}。好感 ${state.aff}/5。`}); }catch(e){}
+
+  const o = $("#overlay"); o.classList.remove("hidden");
+  o.innerHTML = `<div class="panel ending">
+    <div class="big">${isGood?"🎭":"🎬"}</div>
+    <h3>EP ${state.ep+1} · 完</h3>
+    <p>好感度 ${state.aff}/5 · ${isGood?"好结局":"坏结局"}</p>
+    <div class="row"><button id="btnNext">下一集 / 换剧本</button></div>
+  </div>`;
+  $("#btnNext").onclick = ()=>{ o.classList.add("hidden"); startNewShow(); };
+}
+
+/* ── 打字输入 ── */
+let inputBusy = false;
+async function doInput(raw){
+  const text = (raw||"").trim();
+  if(!text || inputBusy || state.over) return;
+  inputBusy = true;
+  addMsg("player", text, "player");
+  $("#typing").classList.remove("hidden");
+
+  const beat = state.show.beats[state.beatIdx];
+  let respond = "";
+  try{
+    const r = await A.callGlobalLLM({messages:[
+      {role:"system", content:`你是短剧「${state.show.title}」的现场导演。当前情节：${beat ? beat.q : "剧情已经推进"}。玩家刚刚："${text}"。请用一句话（不超过40字）描述这句话在当前场景里的即时效果，像小说旁白一样。不要换行，不要加引号。`},
+      {role:"user", content:`玩家说/做了：${text}`},
+    ]});
+    respond = r.content || "...";
+  }catch(e){ respond = "..."; }
+  addMsg({icon:"🎞️"}, respond, "cutscene");
+
+  for(const c of state.cast){
+    const m = await llmSay(c, `当前情节：${beat?q.slice(0,18):"..."}。玩家刚说/做了：${text}。你怎么看？12字以内。`);
+    addMsg(c, m, "char", {role:c.role, outfit:c.outfit});
+    await new Promise(r=>setTimeout(r,500));
+  }
+  if(Math.random()<.45 && state.npcs.length){
+    const npc = pick(state.npcs);
+    const m = await npcSay(npc, `玩家刚说/做了：${text}。你在现场，作为${npc.name}你会有什么反应？`);
+    addMsg({name:npc.name, icon:npc.icon}, m, "npc");
+  }
+
+  try{ await A.recordGameEvent({characterIds:state.cast.map(c=>c._id).filter(Boolean),
+    summary:`短剧「${state.show.title}」EP${state.beatIdx+1}：玩家说/做了「${text.slice(0,20)}」，旁白：${respond.slice(0,20)}`}); }catch(e){}
+
+  $("#typing").classList.add("hidden");
+  inputBusy = false;
+}
+
+/* ── 存档 / 读档 ── */
+async function doSave(){ try{ await A.saveGame({state}); addMsg("system","💾 已存档");}catch(e){ addMsg("system","存档失败：" + e.message); } }
+async function doLoad(){
+  try{
+    const data = await A.loadGame();
+    if(!data || !data.state) return addMsg("system","没有存档");
+    Object.assign(state, data.state);
+    if(state.show) applyShowTheme(state.show);
+    renderTop();
+    addMsg("system",`📂 读档成功：${state.show.title} EP${state.beatIdx+1}`);
+    if(!state.over){ stream.innerHTML = ""; runBeat(state.beatIdx); }
+  }catch(e){ addMsg("system","读档失败：" + e.message); }
+}
+
+/* ── 线索面板 ── */
+function showClues(){
+  const o = $("#overlay"); o.classList.remove("hidden");
+  let html = `<div class="panel">
+    <h3>🔍 我查到的 & 当前状态</h3>
+    <p style="font-size:12px;color:var(--ink-2);margin-bottom:8px">剧本：${state.show.title} · EP ${state.beatIdx+1}/${state.show.beats.length}</p>
+    <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+      <span style="padding:4px 10px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-size:11px">❤ ${state.aff}/5 好感</span>
+      <span style="padding:4px 10px;border-radius:99px;background:var(--bg-3);color:${state.risk>=2?'#d62f3e':state.risk>0?'var(--accent-2)':'var(--ink-2)'};font-size:11px">⚠ 风险 ${state.risk}</span>
+      <span style="padding:4px 10px;border-radius:99px;background:var(--bg-3);color:var(--ink-2);font-size:11px">🔍 ${state.clues.length} 条线索</span>
+    </div>`;
+  if(state.clues.length){
+    html += `<h4 style="margin:12px 0 6px;color:var(--ink);font-size:13px">线索库</h4>`;
+    state.clues.forEach(c=>{ html += `<p style="margin:4px 0;padding-left:12px;border-left:2px solid var(--accent);font-size:12.5px;color:var(--ink-2);line-height:1.6">${c}</p>`; });
+  } else {
+    html += `<p style="color:var(--ink-3);font-size:12px">还没发现任何线索。选带 🔍 的选项会自动记下来。</p>`;
+  }
+  html += `<div class="row"><button id="close">关闭</button></div></div>`;
+  o.innerHTML = html;
+  $("#close").onclick = ()=>o.classList.add("hidden");
+}
+
+/* ── 全员穿搭 ── */
+function showCastOutfits(){
+  const o = $("#overlay"); o.classList.remove("hidden");
+  let html = `<div class="panel"><h3>👗 本集全员穿搭</h3>
+    <p style="margin-bottom:8px;font-size:11px;color:var(--ink-3)">剧本：${state.show.title}</p>`;
+  if(state.player) html += `<p style="margin:6px 0">🧳 你：<b>${state.player.role}</b></p>`;
+  state.cast.forEach(c=>{
+    html += `<p style="margin:6px 0">${c.avatar} <b>${c.name}</b> 饰演「${c.role}」<br><span style="color:var(--role);font-size:12px">👗 ${c.outfit}</span></p>`;
+  });
+  state.npcs.forEach(n=>{
+    html += `<p style="margin:6px 0;font-size:12px;color:var(--ink-2)">${n.icon} ${n.name}：${n.outfit}</p>`;
+  });
+  html += `<div class="row"><button id="close">关闭</button></div></div>`;
+  o.innerHTML = html;
+  $("#close").onclick = ()=>o.classList.add("hidden");
+}
+
+/* ── 新剧本 ── */
+async function startNewShow(){
+  stream.innerHTML = ""; $("#opts").innerHTML = "";
+  const show = await pickShow();
+  state.show = show; state.player = show.player;
+  applyShowTheme(show);
+  state.ep++; state.beatIdx = 0; state.aff = 3; state.risk = 0; state.clues = []; state.lastChoice = null; state.over = false; state.cast = []; state.npcs = [];
+  renderTop();
+  await inviteCast();
+}
+
+/* ── 入口 ── */
+document.addEventListener("DOMContentLoaded", async ()=>{
+  const show = await pickShow();
+  state.show = show; state.player = show.player;
+  applyShowTheme(show);
+  renderTop();
+  await inviteCast();
+
+  const input = $("#userInput"), send = $("#btnSend");
+  const fire = ()=>{ const v=input.value; input.value=""; doInput(v); input.style.height="42px"; };
+  input.addEventListener("keydown", e=>{
+    if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); fire(); }
+  });
+  input.addEventListener("input", ()=>{
+    input.style.height = "42px";
+    input.style.height = Math.min(90, input.scrollHeight) + "px";
+  });
+  send.addEventListener("click", fire);
+
+  $("#btnSave").addEventListener("click", doSave);
+  $("#btnLoad").addEventListener("click", doLoad);
+  $("#btnClues").addEventListener("click", showClues);
+  $("#btnCast").addEventListener("click", showCastOutfits);
+  $("#btnNew").addEventListener("click", ()=>{
+    if(!confirm("换一个新剧本？")) return;
+    startNewShow();
+  });
+});
+</script>
+</body>
+</html>
