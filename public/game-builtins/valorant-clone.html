@@ -1377,8 +1377,10 @@ async function setupCharBind(userCharId){
   state.charPersonality = c.personality || c.description || "";
 
   // ═══ LLM 让 char 自己选英雄 ═══
-  const availableHeroes = Object.values(HEROES).map(h=>`${h.id}|${h.name}|${h.roleCN}`).join("\n");
-  let chosenHeroId = state.heroId; // 默认跟玩家一样（兜底）
+  const playerHeroName = HEROES[state.heroId].name;
+  const otherHeroes = Object.values(HEROES).filter(h=>h.id!==state.heroId);
+  const availableHeroes = otherHeroes.map(h=>`${h.id}|${h.name}|${h.roleCN}`).join("\n");
+  let chosenHeroId = otherHeroes[Math.floor(Math.random()*otherHeroes.length)].id; // 默认从剩余里随机
 
   if(window.A?.callLLM){
     addFloat(`🤖 ${state.charAIName} 正在选英雄…`, "char");
@@ -1386,17 +1388,16 @@ async function setupCharBind(userCharId){
       const resp = await A.callLLM({
         characterId: state.charAIId,
         messages:[
-          {role:"system", content:`你选一个 Valorant Clone 里的英雄，输出格式只能是一个英雄的 id（例如 jett, sage, mudie 等），不要解释，不要输出别的。选一个最符合你性格的。`},
-          {role:"user", content:`英雄列表：
+          {role:"system", content:`你是玩家 Valorant 的队友，要选一个英雄。绝对禁止跟玩家选同一个英雄！玩家已经选了 ${playerHeroName}，你选别的！只能输出英雄 id，不要解释。`},
+          {role:"user", content:`可选英雄列表（都不能是 ${playerHeroName}）：
 ${availableHeroes}
 你（${state.charAIName}）的性格：${state.charPersonality || "未指定"}
-玩家选了 ${HEROES[state.heroId].name}，你选哪个？只输出英雄 id。`}
+玩家选了 ${playerHeroName}，你选哪个？只输出英雄 id。`}
         ]
       });
-      const raw = resp?.trim().toLowerCase() || "";
-      // 从回复里找有效 heroId（LLM 可能废话）
+      const raw = (resp?.content||resp?.message||"").toLowerCase();
       const match = raw.match(/\b(jett|sage|zero|mudie|gaike|yijue|mihe|sikai)\b/);
-      if(match && HEROES[match[1]]) chosenHeroId = match[1];
+      if(match && HEROES[match[1]] && match[1] !== state.heroId) chosenHeroId = match[1];
     }catch(e){}
   }
 
