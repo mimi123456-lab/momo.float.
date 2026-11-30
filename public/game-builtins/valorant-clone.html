@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+<title>Valorant Clone · 和角色一起打</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#0e1923;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#fff}
+#stage{display:flex;height:100%;position:relative}
+#canvasWrap{flex:1;position:relative;background:#0b1420}
+canvas{display:block;width:100%;height:100%;cursor:crosshair}
+#hud{position:absolute;inset:0;pointer-events:none;color:#e0e8f0;font-family:Consolas,monospace;font-size:13px}
+#topBar{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;background:rgba(0,0,0,.55);padding:6px 16px;border-radius:8px;border:1px solid rgba(239,68,68,.35);backdrop-filter:blur(6px)}
+#topBar .round{color:#ef4444;font-weight:700}
+#topBar .score{display:flex;gap:6px;font-weight:700}
+#topBar .score.blue{color:#3dd6ff}
+#topBar .score.red{color:#ff6b6b}
+#bottomLeft{position:absolute;left:14px;bottom:14px;background:rgba(0,0,0,.55);padding:10px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.15);line-height:1.7}
+#bottomLeft .hp-bar{width:140px;height:6px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle}
+#bottomLeft .hp-bar>i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#84cc16);transition:width .25s}
+#bottomRight{position:absolute;right:14px;bottom:14px;background:rgba(0,0,0,.55);padding:10px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.15);line-height:1.7;text-align:right}
+#bottomRight .weapon{font-size:16px;font-weight:700;color:#ffd166}
+#bottomRight .ammo{font-size:20px;font-weight:700;color:#fff}
+#bottomRight .reserve{color:rgba(255,255,255,.5);font-size:12px}
+#minimap{position:absolute;top:12px;right:12px;width:140px;height:140px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.2);border-radius:6px}
+#teamPanel{position:absolute;left:12px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px;background:rgba(0,0,0,.5);padding:10px;border-radius:8px;border:1px solid rgba(61,214,255,.3)}
+.team-item{display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 6px;border-radius:4px;background:rgba(255,255,255,.05)}
+.team-item.me{border:1px solid #3dd6ff;background:rgba(61,214,255,.15)}
+.team-item .ch{width:6px;height:6px;border-radius:50%;background:#3dd6ff}
+.team-item.dead .ch{background:#666}
+.team-item.dead{opacity:.5;text-decoration:line-through}
+.team-item .hp{font-size:10px;color:#aaa}
+#chatLog{position:absolute;left:14px;bottom:140px;width:320px;max-height:200px;overflow-y:auto;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:8px;font-size:12px;line-height:1.7;display:flex;flex-direction:column;gap:3px;pointer-events:auto}
+#chatLog::-webkit-scrollbar{width:3px}
+#chatLog::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:3px}
+#chatLog .msg{padding:2px 6px;border-radius:3px}
+#chatLog .msg.me{background:rgba(61,214,255,.15);color:#c7f4ff}
+#chatLog .msg.char{background:rgba(239,68,68,.18);color:#ffb8b8}
+#chatLog .msg.npc{background:rgba(255,209,102,.15);color:#ffe8a3}
+#chatLog .msg.sys{color:rgba(255,255,255,.55);font-style:italic;font-size:11px}
+#chatLog .who{font-weight:700;margin-right:4px}
+#skillBar{position:absolute;bottom:70px;left:50%;transform:translateX(-50%);display:flex;gap:6px}
+.skill{width:46px;height:46px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.2);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:18px;position:relative;pointer-events:none}
+.skill.ready{border-color:#ef4444;box-shadow:0 0 8px rgba(239,68,68,.3)}
+.skill.cd::after{content:attr(data-cd);position:absolute;inset:0;background:rgba(0,0,0,.7);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;border-radius:5px}
+#buyMenu{position:absolute;inset:0;background:rgba(0,0,0,.85);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:50;pointer-events:auto}
+#buyMenu.show{display:flex}
+#buyMenu h2{color:#ef4444;margin-bottom:20px;font-size:28px;letter-spacing:2px}
+#buyMenu .buyList{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;max-width:720px}
+.buyCard{width:160px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:12px;cursor:pointer;text-align:center;transition:all .15s}
+.buyCard:hover{border-color:#ef4444;transform:translateY(-2px)}
+.buyCard .icon{font-size:28px;margin-bottom:4px}
+.buyCard .name{font-weight:700;margin-bottom:2px}
+.buyCard .price{color:#ffd166;font-size:13px}
+.buyCard.owned{border-color:#22c55e;background:rgba(34,197,94,.15)}
+#endBuyBtn{margin-top:20px;padding:10px 30px;background:#ef4444;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;font-size:14px}
+#overlay{position:absolute;inset:0;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100}
+#overlay h1{font-size:48px;margin-bottom:16px;letter-spacing:3px}
+#overlay h1.win{color:#22c55e;text-shadow:0 0 30px rgba(34,197,94,.5)}
+#overlay h1.lose{color:#ef4444;text-shadow:0 0 30px rgba(239,68,68,.5)}
+#overlay button{margin-top:20px;padding:12px 40px;background:#ef4444;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;font-size:16px}
+#setup{position:absolute;inset:0;background:#0e1923;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:200}
+#setup h1{font-size:42px;color:#ef4444;margin-bottom:12px;letter-spacing:4px}
+#setup p{color:rgba(255,255,255,.6);margin-bottom:24px}
+#setup button{padding:12px 32px;background:#ef4444;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;font-size:15px;margin:6px}
+#setup button:hover{background:#dc2626}
+#setup .mapSelect{display:flex;gap:12px;margin-bottom:20px}
+#setup .mapCard{padding:16px 24px;background:rgba(255,255,255,.06);border:2px solid transparent;border-radius:8px;cursor:pointer;text-align:center}
+#setup .mapCard:hover{background:rgba(255,255,255,.1)}
+#setup .mapCard.active{border-color:#ef4444;background:rgba(239,68,68,.15)}
+#setup .mapCard .emoji{font-size:28px}
+#setup .mapCard .name{font-weight:700;margin-top:4px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="canvasWrap">
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div id="topBar">
+        <span class="score blue">蓝方 <span id="blueScore">0</span></span>
+        <span>·</span>
+        <span class="round">ROUND <span id="roundNum">1</span></span>
+        <span>·</span>
+        <span id="phaseLabel">FREE FOR ALL</span>
+        <span>·</span>
+        <span class="score red">红方 <span id="redScore">0</span></span>
+      </div>
+      <canvas id="minimap" width="140" height="140"></canvas>
+      <div id="teamPanel"></div>
+      <div id="bottomLeft">
+        <div id="playerName" style="font-weight:700;margin-bottom:4px;color:#3dd6ff">PLAYER</div>
+        <div>HP <div class="hp-bar"><i id="hpFill" style="width:100%"></i></div> <span id="hpText">100</span></div>
+        <div>金币 <span id="money" style="color:#ffd166">$800</span></div>
+      </div>
+      <div id="bottomRight">
+        <div class="weapon" id="weaponName">Vandal</div>
+        <div class="ammo"><span id="ammo">25</span> <span class="reserve">/ <span id="reserve">75</span></span></div>
+        <div style="font-size:11px;color:rgba(255,255,255,.5)" id="roleLabel">角色：你</div>
+      </div>
+      <div id="skillBar">
+        <div class="skill ready" id="skQ" data-cd=""><span>💨</span></div>
+        <div class="skill ready" id="skE" data-cd=""><span>🏃</span></div>
+        <div class="skill ready" id="skC" data-cd=""><span>🛡️</span></div>
+        <div class="skill ready" id="skX" data-cd=""><span>💥</span></div>
+      </div>
+      <div id="chatLog"></div>
+    </div>
+    <div id="buyMenu">
+      <h2>购买阶段 · 按 B 关闭</h2>
+      <div id="moneyLabel" style="color:#ffd166;font-size:20px;margin-bottom:10px">$800</div>
+      <div class="buyList" id="buyList"></div>
+      <button id="endBuyBtn">关闭购买</button>
+    </div>
+    <div id="overlay"></div>
+    <div id="setup">
+      <h1>⚔️ VALORANT CLONE</h1>
+      <p>和你选的角色一起打 · 每回合 5v5 · 买枪 · 释放技能 · 推塔（简化）</p>
+      <div class="mapSelect">
+        <div class="mapCard active" data-map="bind"><div class="emoji">🏜️</div><div class="name">Bind</div></div>
+        <div class="mapCard" data-map="haven"><div class="emoji">🏛️</div><div class="name">Haven</div></div>
+        <div class="mapCard" data-map="split"><div class="emoji">🏙️</div><div class="name">Split</div></div>
+      </div>
+      <button id="startBtn">开始游戏</button>
+      <p style="font-size:11px;color:rgba(255,255,255,.4);margin-top:24px">操作：WASD 移动 · 鼠标瞄准/左键射击 · 空格换弹 · B 买枪 · Q/E/C/X 技能 · 回车聊天</p>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   VALORANT CLONE · 和角色一起枪战
+   单文件 Canvas 枪战 · 绑定 momo-float 的 A.callLLM
+   ═══════════════════════════════════════════════════════ */
+
+/* ── 安全引入宿主 API ── */
+let A = null;
+try { A = window.A || window.appBridge || null; } catch(e) {}
+
+const ctx = document.getElementById("game").getContext("2d");
+const mini = document.getElementById("minimap").getContext("2d");
+const canvas = document.getElementById("game");
+let W=1280, H=720;
+function resize(){
+  const r = canvas.getBoundingClientRect();
+  W = canvas.width = Math.floor(r.width);
+  H = canvas.height = Math.floor(r.height);
+}
+resize(); window.addEventListener("resize", resize);
+
+/* ── 武器库 ── */
+const WEAPONS = {
+  classic: { name:"Classic", icon:"🔫", dmg:28, rof:250, spread:.04, mag:12, reserve:24, reload:1800, speed:0, price:0, wallP:0.35 },
+  phantom: { name:"Phantom", icon:"⚙️", dmg:14, rof:90, spread:.08, mag:30, reserve:90, reload:2000, speed:0, price:2900, wallP:0.2 },
+  vandal:  { name:"Vandal",  icon:"⚡", dmg:39, rof:200, spread:.02, mag:25, reserve:75, reload:2200, speed:0, price:2900, wallP:0.3 },
+  sheriff: { name:"Sheriff", icon:"🔨", dmg:100, rof:800, spread:.12, mag:6, reserve:24, reload:1800, speed:0, price:800, wallP:0.5 },
+  judge:   { name:"Judge",   icon:"💥", dmg:20, rof:600, spread:.28, mag:7, reserve:35, reload:2500, speed:0, price:1850, wallP:0.0 },
+  spectre: { name:"Spectre", icon:"🌀", dmg:12, rof:70, spread:.1, mag:25, reserve:75, reload:1800, speed:0, price:1600, wallP:0.15 },
+  operator:{ name:"Operator",icon:"🎯", dmg:150, rof:1400, spread:0, mag:5, reserve:15, reload:3200, speed:0, price:4700, wallP:0.9 },
+  ghost:   { name:"Ghost",   icon:"👻", dmg:30, rof:250, spread:.04, mag:15, reserve:45, reload:1900, speed:0, price:500, wallP:0.3 }
+};
+
+/* ── 技能定义（玩家可选一套） ── */
+const SKILLS = [
+  { id:"dash",    key:"Q", icon:"💨", name:"Dash",    cd:6,  desc:"短暂加速冲刺" },
+  { id:"heal",    key:"E", icon:"🏃", name:"Heal",    cd:10, desc:"给自己 +25HP" },
+  { id:"smoke",   key:"C", icon:"🛡️", name:"Smoke",   cd:14, desc:"原地产生烟雾墙（挡视线）" },
+  { id:"nuke",    key:"X", icon:"💥", name:"Nuke",    cd:35, desc:"大招：范围内 90 爆炸伤害" },
+];
+
+/* ── 地图（简化成 5 点位的矩形障碍） ── */
+function makeMap(){
+  // 简化 Bind 风格地图：矩形障碍墙 + 几个关键点位
+  return {
+    w: 2000, h: 1200,
+    walls: [
+      // 外墙
+      {x:0,y:0,w:2000,h:20},{x:0,y:1180,w:2000,h:20},{x:0,y:0,w:20,h:1200},{x:1980,y:0,w:20,h:1200},
+      // A site 区域（左上）
+      {x:400,y:100,w:20,h:300},{x:400,y:400,w:400,h:20},
+      {x:900,y:100,w:20,h:250},{x:900,y:350,w:300,h:20},
+      // B site 区域（右下）
+      {x:1400,y:700,w:20,h:400},{x:1400,y:700,w:500,h:20},
+      {x:600,y:700,w:20,h:400},{x:600,y:700,w:500,h:20},
+      // 中路通道障碍
+      {x:980,y:500,w:40,h:120},{x:1080,y:580,w:120,h:40},
+      {x:800,y:540,w:120,h:40},{x:1100,y:540,w:200,h:40},
+    ],
+    sites: [
+      { name:"A", x:600, y:250, r:120 },
+      { name:"B", x:1100, y:900, r:120 },
+    ],
+    blueSpawn: {x:100, y:600},
+    redSpawn:  {x:1900, y:600},
+  };
+}
+
+/* ── 角色类 ── */
+class Entity{
+  constructor(x,y,team,isPlayer=false,isAI=false,char=null,name="",skillSet=SKILLS){
+    this.x=x; this.y=y;
+    this.team = team; // "blue" / "red"
+    this.isPlayer = isPlayer;
+    this.isAI = isAI;
+    this.char = char; // momo-float 角色对象
+    this.name = name || (isPlayer ? "你" : (team==="blue" ? "AI-B" : "AI-R"));
+    this.hp=100; this.maxHp=100;
+    this.angle = 0;
+    this.speed = 220;
+    this.alive = true;
+    this.weapon = WEAPONS[isPlayer ? "vandal" : "phantom"];
+    this.ammo = this.weapon.mag;
+    this.reserve = this.weapon.reserve;
+    this.lastShot = 0;
+    this.reloadEnd = 0;
+    this.reloading = false;
+    this.money = 800;
+    this.kills=0; this.deaths=0;
+    this.skillCd = skillSet.map(()=>0);
+    this.skillSet = skillSet;
+    this.aiState = "patrol"; // patrol/chase/fight/retreat
+    this.aiTarget = null;
+    this.aiLastThink = 0;
+    this.patrolTarget = null;
+  }
+  canShoot(now){
+    return !this.reloading && this.ammo>0 && (now - this.lastShot >= this.weapon.rof);
+  }
+  shoot(now){
+    if(!this.canShoot(now)) return null;
+    this.lastShot = now;
+    this.ammo--;
+    // 扩散
+    const spread = this.weapon.spread;
+    const ang = this.angle + (Math.random()-.5)*spread*2;
+    return {
+      x: this.x + Math.cos(this.angle)*20,
+      y: this.y + Math.sin(this.angle)*20,
+      vx: Math.cos(ang)*1400,
+      vy: Math.sin(ang)*1400,
+      dmg: this.weapon.dmg,
+      owner: this,
+      life: 1.2,
+      wallP: this.weapon.wallP,
+    };
+  }
+  startReload(now){
+    if(this.reloading || this.ammo === this.weapon.mag || this.reserve<=0) return;
+    this.reloading = true;
+    this.reloadEnd = now + this.weapon.reload;
+  }
+  updateReload(now){
+    if(this.reloading && now >= this.reloadEnd){
+      const need = this.weapon.mag - this.ammo;
+      const take = Math.min(need, this.reserve);
+      this.ammo += take; this.reserve -= take;
+      this.reloading = false;
+    }
+  }
+  takeDmg(d){
+    this.hp -= d;
+    if(this.hp<=0){ this.alive=false; this.hp=0; this.deaths++; return true; }
+    return false;
+  }
+}
+
+/* ── 游戏状态 ── */
+const state = {
+  map: makeMap(),
+  player: null,
+  allies: [],
+  enemies: [],
+  bullets: [],
+  smokes: [], // {x,y,r,ttl}
+  effects: [], // 粒子/爆炸特效
+  round: 1,
+  score: {blue:0, red:0},
+  phase: "setup", // setup / buy / fight / end
+  startTime: 0,
+  chat: [],
+  lastChatTime: 0,
+  pressed: {},
+  mouse: {x:0,y:0,down:false},
+  camX:0, camY:0,
+  charAllies: [], // 真正绑定 momo-float 角色的队友
+};
+
+/* ── 输入 ── */
+window.addEventListener("keydown", e=>{
+  state.pressed[e.key.toLowerCase()] = true;
+  if(e.key.toLowerCase()==="r" && state.player) state.player.startReload(performance.now());
+  if(e.key.toLowerCase()==="b" && state.phase==="buy") toggleBuy();
+  if(e.key.toLowerCase()==="b" && state.phase==="fight" && state.player?.alive){ toggleBuy(); }
+  if(e.key.toLowerCase()==="q") useSkill(0);
+  if(e.key.toLowerCase()==="e") useSkill(1);
+  if(e.key.toLowerCase()==="c") useSkill(2);
+  if(e.key.toLowerCase()==="x") useSkill(3);
+});
+window.addEventListener("keyup", e=>{ state.pressed[e.key.toLowerCase()] = false; });
+canvas.addEventListener("mousemove", e=>{
+  const r = canvas.getBoundingClientRect();
+  state.mouse.x = e.clientX - r.left;
+  state.mouse.y = e.clientY - r.top;
+});
+canvas.addEventListener("mousedown", ()=>{ state.mouse.down = true; });
+canvas.addEventListener("mouseup", ()=>{ state.mouse.down = false; });
+
+/* ── 聊天 ── */
+function addChat(who, text, cls="sys"){
+  const el = document.getElementById("chatLog");
+  const div = document.createElement("div");
+  div.className = "msg " + cls;
+  div.innerHTML = `<span class="who">${who}:</span>${text}`;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+  while(el.children.length>30) el.removeChild(el.firstChild);
+}
+
+/* ── 创建游戏 ── */
+async function startGame(charId){
+  // 玩家 + 4 队友（1 位绑定 momo-float 角色，另外 3 位 AI）
+  const p = new Entity(state.map.blueSpawn.x+60, state.map.blueSpawn.y, "blue", true, false, null, "你");
+  p.hp = 150; p.maxHp=150;
+  state.player = p;
+
+  state.allies = [];
+  state.charAllies = [];
+
+  // 尝试绑定 momo-float 角色
+  let floatChar = null;
+  try{
+    if(A){
+      const list = await A.listAvailableCharacters();
+      if(list && list.length){
+        const c = list[0];
+        floatChar = { _id: c.id, name: c.name, avatar: c.avatar||"🩷" };
+      }
+    }
+  }catch(e){}
+
+  for(let i=0;i<4;i++){
+    const spawn = { x: state.map.blueSpawn.x + (i+1)*40, y: state.map.blueSpawn.y + Math.sin(i)*40 };
+    let ch=null, name="AI-蓝"+(i+1);
+    if(i===0 && floatChar){ ch = floatChar; name = floatChar.name; state.charAllies.push({...floatChar}); }
+    const e = new Entity(spawn.x, spawn.y, "blue", false, !ch, ch, name);
+    if(ch) e.isAI=false; // 人类玩家控制，开麦用 LLM
+    state.allies.push(e);
+  }
+
+  // 敌人：4 个 AI
+  state.enemies = [];
+  for(let i=0;i<5;i++){
+    const spawn = { x: state.map.redSpawn.x - (i+1)*40, y: state.map.redSpawn.y + Math.sin(i)*40 };
+    const e = new Entity(spawn.x, spawn.y, "red", false, true, null, "红-AI"+(i+1));
+    state.enemies.push(e);
+  }
+
+  state.phase = "buy";
+  state.startTime = performance.now();
+  document.getElementById("setup").style.display = "none";
+  document.getElementById("overlay").innerHTML = "";
+  enterBuy();
+  addChat("系统","🏁 第 1 回合开始！请先买装备（按 B）");
+}
+
+/* ── 回合流程 ── */
+function enterBuy(){
+  state.phase = "buy";
+  document.getElementById("phaseLabel").textContent = "BUY PHASE";
+  showBuyMenu();
+  // 6 秒后自动关
+  setTimeout(()=>{ if(state.phase==="buy"){ hideBuyMenu(); state.phase="fight"; state.startTime = performance.now(); document.getElementById("phaseLabel").textContent = "FIGHT"; addChat("系统","⚔️ 战斗开始！");} }, 8000);
+}
+
+function endRound(winner){
+  state.phase = "end";
+  if(winner==="blue") state.score.blue++; else state.score.red++;
+  document.getElementById("overlay").style.display = "flex";
+  document.getElementById("overlay").innerHTML = `
+    <h1 class="${winner}" style="color:${winner==='blue'?'#3dd6ff':'#ff6b6b'}">${winner==='blue'?'VICTORY':'DEFEAT'}</h1>
+    <div style="color:rgba(255,255,255,.7);margin-bottom:16px">蓝方 ${state.score.blue} · 红方 ${state.score.red}</div>
+    <button id="nextRoundBtn">下一回合</button>
+  `;
+  document.getElementById("nextRoundBtn").onclick = ()=>{
+    state.round++;
+    resetRound();
+  };
+  if(A){
+    try{ A.recordGameEvent({characterIds: state.charAllies.map(c=>c._id).filter(Boolean),
+      summary:`Valorant Clone 回合 ${state.round}：${winner==='blue'?'胜利':'失败'}，你 ${state.player.kills}K ${state.player.deaths}D`}); }catch(e){}
+  }
+}
+
+function resetRound(){
+  state.bullets = []; state.smokes = []; state.effects = [];
+  state.player.x = state.map.blueSpawn.x+60; state.player.y = state.map.blueSpawn.y;
+  state.player.hp = state.player.maxHp; state.player.alive = true; state.player.kills = 0; state.player.deaths = 0;
+  state.allies.forEach((e,i)=>{
+    e.x = state.map.blueSpawn.x + (i+1)*40; e.y = state.map.blueSpawn.y;
+    e.hp = e.maxHp; e.alive = true; e.kills = 0; e.deaths = 0;
+  });
+  state.enemies.forEach((e,i)=>{
+    e.x = state.map.redSpawn.x - (i+1)*40; e.y = state.map.redSpawn.y;
+    e.hp = e.maxHp; e.alive = true; e.kills = 0; e.deaths = 0;
+  });
+  document.getElementById("overlay").style.display = "none";
+  enterBuy();
+}
+
+/* ── 买枪 ── */
+function showBuyMenu(){
+  const menu = document.getElementById("buyMenu");
+  menu.classList.add("show");
+  renderBuy();
+}
+function hideBuyMenu(){ document.getElementById("buyMenu").classList.remove("show"); }
+function toggleBuy(){
+  if(document.getElementById("buyMenu").classList.contains("show")) hideBuyMenu();
+  else showBuyMenu();
+}
+function renderBuy(){
+  document.getElementById("moneyLabel").textContent = "$" + state.player.money;
+  const list = document.getElementById("buyList");
+  list.innerHTML = "";
+  Object.entries(WEAPONS).forEach(([key,w])=>{
+    const owned = state.player.weapon === w;
+    const canAfford = state.player.money >= w.price;
+    const card = document.createElement("div");
+    card.className = "buyCard" + (owned ? " owned" : "");
+    card.innerHTML = `<div class="icon">${w.icon}</div><div class="name">${w.name}</div><div class="price">$${w.price}</div>`;
+    if(!owned && canAfford){
+      card.onclick = ()=>{
+        state.player.money -= w.price;
+        state.player.weapon = w;
+        state.player.ammo = w.mag;
+        state.player.reserve = w.reserve;
+        renderBuy();
+      };
+    }
+    list.appendChild(card);
+  });
+}
+document.getElementById("endBuyBtn").onclick = hideBuyMenu;
+
+/* ── 技能 ── */
+function useSkill(idx){
+  if(!state.player?.alive) return;
+  const now = performance.now();
+  if(state.player.skillCd[idx] > now) return;
+  state.player.skillCd[idx] = now + state.player.skillSet[idx].cd*1000;
+
+  const sk = state.player.skillSet[idx];
+  switch(sk.id){
+    case "dash": {
+      const dx = Math.cos(state.player.angle)*300, dy = Math.sin(state.player.angle)*300;
+      state.player.x += dx; state.player.y += dy;
+      break;
+    }
+    case "heal": state.player.hp = Math.min(state.player.maxHp, state.player.hp+25); break;
+    case "smoke": state.smokes.push({x:state.player.x+Math.cos(state.player.angle)*60, y:state.player.y+Math.sin(state.player.angle)*60, r:100, ttl:8000}); break;
+    case "nuke": {
+      const fx = state.player.x+Math.cos(state.player.angle)*400, fy = state.player.y+Math.sin(state.player.angle)*400;
+      state.effects.push({x:fx,y:fy,r:0,maxR:140,ttl:600,type:"nuke"});
+      // 对范围内所有敌人造成伤害
+      [...state.enemies, ...state.allies].forEach(e=>{
+        if(!e.alive) return;
+        const d = Math.hypot(e.x-fx, e.y-fy);
+        if(d < 140) e.takeDmg(90);
+      });
+      break;
+    }
+  }
+  addChat("", `✓ ${sk.icon} ${sk.name}`, "sys");
+}
+
+/* ── AI 辅助：角色队友 LLM 开口 ── */
+let charChatTimer = 0;
+async function maybeCharChat(now){
+  if(now - charChatTimer < 3500) return;
+  if(!A || !state.charAllies.length) return;
+  charChatTimer = now;
+
+  const aliveEnemies = state.enemies.filter(e=>e.alive).length;
+  const aliveAllies = state.allies.filter(e=>e.alive).length + 1;
+  const phaseLabel = state.phase==="buy" ? "购买阶段" : (state.phase==="fight" ? "战斗中" : "休息");
+
+  // 25% 概率开口
+  if(Math.random() > 0.25) return;
+  const char = state.charAllies[0];
+  try{
+    const r = await A.callLLM({ characterId: char._id, messages:[
+      {role:"system", content:`你是${char.name}，正在和玩家一起玩一个 Valorant 风格的枪战游戏。你是蓝方队友。用${char.name}的语气，简短地说一句战况反馈或建议，不超过20字。不要加引号。`},
+      {role:"user", content:`现在是${phaseLabel}，我们${aliveAllies}人，对面${aliveEnemies}人。玩家当前HP ${state.player.hp}。说一句话。`},
+    ]});
+    const txt = (r && r.content ? r.content : "").slice(0,30);
+    if(txt) addChat(char.name, txt, "char");
+  }catch(e){}
+}
+
+/* ── 碰撞：子弹 vs 墙 vs 角色 ── */
+function lineHitsWall(x1,y1,x2,y2, bullet){
+  for(const w of state.map.walls){
+    // AABB line collision
+    const hit = segRectHit(x1,y1,x2,y2,w);
+    if(hit) return hit;
+  }
+  return null;
+}
+function segRectHit(x1,y1,x2,y2,r){
+  // Liang-Barsky
+  const dx = x2-x1, dy = y2-y1;
+  let t0=0, t1=1;
+  const p=[-dx,dx,-dy,dy];
+  const q=[x1-r.x, r.x+r.w-x1, y1-r.y, r.y+r.h-y1];
+  for(let i=0;i<4;i++){
+    if(p[i]===0){ if(q[i]<0) return null; }
+    else{ const t=q[i]/p[i]; if(p[i]<0){ if(t>t1)return null; if(t>t0)t0=t; } else { if(t<t0)return null; if(t<t1)t1=t; } }
+  }
+  return {x: x1+dx*t0, y: y1+dy*t0};
+}
+function collideWalls(e, dx, dy){
+  // 分别尝试 X 和 Y 方向移动，遇墙则停
+  let nx = e.x + dx, ny = e.y;
+  if(!entityHitsWall(nx, ny)) e.x = nx;
+  let mx = e.x, my = e.y + dy;
+  if(!entityHitsWall(mx, my)) e.y = my;
+}
+function entityHitsWall(x,y,r=14){
+  for(const w of state.map.walls){
+    if(x-r < w.x+w.w && x+r > w.x && y-r < w.y+w.h && y+r > w.y) return true;
+  }
+  return false;
+}
+
+/* ── 主循环 ── */
+let lastT = 0;
+function loop(ts){
+  const dt = Math.min(0.05, (ts - lastT)/1000 || 0.016);
+  lastT = ts;
+
+  if(state.player && state.phase !== "setup") update(dt, ts);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function update(dt, now){
+  // ── 玩家移动 ──
+  if(state.player.alive){
+    let vx=0, vy=0;
+    if(state.pressed["w"]) vy -= 1;
+    if(state.pressed["s"]) vy += 1;
+    if(state.pressed["a"]) vx -= 1;
+    if(state.pressed["d"]) vx += 1;
+    const len = Math.hypot(vx,vy) || 1;
+    vx/=len; vy/=len;
+    collideWalls(state.player, vx * state.player.speed * dt, vy * state.player.speed * dt);
+    state.player.angle = Math.atan2(state.mouse.y - H/2, state.mouse.x - W/2) + Math.atan2(state.camY, state.camX);
+    // 射击
+    if(state.mouse.down && state.phase==="fight"){
+      const b = state.player.shoot(now);
+      if(b) state.bullets.push(b);
+    }
+    state.player.updateReload(now);
+  }
+
+  // ── AI 移动/射击 ──
+  updateAI(dt, now);
+
+  // ── 子弹 ──
+  state.bullets = state.bullets.filter(b=>{
+    b.x += b.vx*dt; b.y += b.vy*dt; b.life -= dt;
+    if(b.life<=0) return false;
+    // 烟雾阻挡
+    for(const s of state.smokes){
+      if(Math.hypot(b.x-s.x, b.y-s.y) < s.r) return false;
+    }
+    // 墙
+    const hit = lineHitsWall(b.x-b.vx*dt, b.y-b.vy*dt, b.x, b.y);
+    if(hit){
+      if(Math.random() > b.wallP) return false;
+      state.effects.push({x:b.x,y:b.y,r:2,ttl:200,type:"spark"});
+      return false;
+    }
+    // 角色
+    const targets = [...state.allies, ...state.enemies];
+    for(const t of targets){
+      if(!t.alive || t===b.owner) continue;
+      if(t.team === b.owner.team) continue; // 不打自己人
+      if(Math.hypot(b.x-t.x, b.y-t.y) < 16){
+        const killed = t.takeDmg(b.dmg);
+        if(killed){
+          b.owner.kills++;
+          b.owner.money += 300;
+          addChat("", `💀 ${b.owner.name} 击杀了 ${t.name} (+$300)`, "sys");
+        }
+        state.effects.push({x:b.x,y:b.y,r:3,ttl:200,type:"blood"});
+        return false;
+      }
+    }
+    return true;
+  });
+
+  // ── 烟雾 TTL ──
+  state.smokes = state.smokes.filter(s=>{ s.ttl -= dt*1000; return s.ttl>0; });
+
+  // ── 特效 TTL ──
+  state.effects = state.effects.filter(e=>{ e.ttl -= dt*1000; if(e.type==="nuke") e.r = e.maxR * (1 - e.ttl/600); return e.ttl>0; });
+
+  // ── AI 技能 ──
+  state.allies.concat(state.enemies).forEach(e=>{
+    if(!e.alive || !e.isAI) return;
+    if(Math.random() < 0.002 && e.skillCd[2] < now){ // 偶尔开烟雾
+      e.skillCd[2] = now + 14000;
+      state.smokes.push({x:e.x+Math.cos(e.angle)*60, y:e.y+Math.sin(e.angle)*60, r:100, ttl:8000});
+    }
+  });
+
+  // ── 镜头跟随 ──
+  state.camX = state.player.x - W/2;
+  state.camY = state.player.y - H/2;
+  state.camX = Math.max(0, Math.min(state.map.w - W, state.camX));
+  state.camY = Math.max(0, Math.min(state.map.h - H, state.camY));
+
+  // ── HUD ──
+  document.getElementById("hpFill").style.width = (state.player.hp/state.player.maxHp*100) + "%";
+  document.getElementById("hpText").textContent = Math.round(state.player.hp);
+  document.getElementById("money").textContent = "$" + state.player.money;
+  document.getElementById("weaponName").textContent = state.player.weapon.name;
+  document.getElementById("ammo").textContent = state.player.ammo;
+  document.getElementById("reserve").textContent = state.player.reserve;
+  document.getElementById("roundNum").textContent = state.round;
+  document.getElementById("blueScore").textContent = state.score.blue;
+  document.getElementById("redScore").textContent = state.score.red;
+  // 角色名
+  const charName = state.charAllies[0]?.name || "你的队友";
+  document.getElementById("roleLabel").textContent = "角色：" + charName + "（帮你开麦）";
+
+  // 技能 CD
+  for(let i=0;i<4;i++){
+    const el = document.getElementById("sk"+"QECX"[i]);
+    const left = (state.player.skillCd[i] - now)/1000;
+    if(left>0){ el.classList.add("cd"); el.classList.remove("ready"); el.dataset.cd = Math.ceil(left); }
+    else { el.classList.remove("cd"); el.classList.add("ready"); el.dataset.cd = ""; }
+  }
+
+  // 队伍面板
+  const tp = document.getElementById("teamPanel"); tp.innerHTML = "";
+  state.allies.concat([state.player]).forEach(e=>{
+    const div = document.createElement("div");
+    div.className = "team-item" + (e===state.player?" me":"") + (e.alive?"":" dead");
+    div.innerHTML = `<span class="ch" style="background:${e.team==='blue'?'#3dd6ff':'#ff6b6b'}"></span>
+      <span>${e===state.player?"你":e.name}</span>
+      <span class="hp">${e.alive?e.hp:"KIA"}</span>`;
+    tp.appendChild(div);
+  });
+
+  // 结束条件
+  const blueAlive = [state.player, ...state.allies].some(e=>e.alive);
+  const redAlive = state.enemies.some(e=>e.alive);
+  if(state.phase==="fight" && (!blueAlive || !redAlive)){
+    endRound(!blueAlive ? "red" : "blue");
+  }
+
+  // 角色 LLM 开口
+  maybeCharChat(now);
+}
+
+/* ── AI 行为 ── */
+function updateAI(dt, now){
+  const all = [state.player, ...state.allies, ...state.enemies];
+  all.forEach(e=>{
+    if(!e.alive) return;
+    const isFriend = e.team === state.player.team;
+    const enemies = isFriend ? state.enemies : [state.player, ...state.allies];
+    const aliveEnemies = enemies.filter(x=>x.alive);
+
+    // 每隔 0.8s 决策一次
+    if(now - e.aiLastThink > 800){
+      e.aiLastThink = now;
+      e.aiTarget = null;
+      let closest = null, cd = Infinity;
+      for(const t of aliveEnemies){
+        const d = Math.hypot(t.x-e.x, t.y-e.y);
+        // 视线阻挡检查
+        const blocked = lineHitsWall(e.x, e.y, t.x, t.y);
+        if(!blocked && d < 600 && d < cd){ closest = t; cd = d; }
+      }
+      e.aiTarget = closest;
+      e.aiState = closest ? "fight" : "patrol";
+      if(e.hp < 40) e.aiState = "retreat";
+
+      if(e.aiState==="patrol"){
+        // 向 site 中心移动
+        const site = state.map.sites[Math.floor(Math.random()*state.map.sites.length)];
+        e.patrolTarget = {x: site.x, y: site.y};
+      }
+    }
+
+    if(e.aiState==="fight" && e.aiTarget){
+      const t = e.aiTarget;
+      const dx = t.x - e.x, dy = t.y - e.y;
+      const dist = Math.hypot(dx,dy);
+      e.angle = Math.atan2(dy, dx);
+      // 靠近到 180 以内射击
+      if(dist > 180){
+        const ux = dx/dist, uy = dy/dist;
+        collideWalls(e, ux*e.speed*0.9*dt, uy*e.speed*0.9*dt);
+      }
+      if(e.isAI){
+        const b = e.shoot(now);
+        if(b) state.bullets.push(b);
+        e.updateReload(now);
+      }
+    } else if(e.aiState==="retreat"){
+      const sp = e.team==="blue" ? state.map.blueSpawn : state.map.redSpawn;
+      const dx = sp.x - e.x, dy = sp.y - e.y;
+      const d = Math.hypot(dx,dy)||1;
+      e.angle = Math.atan2(dy,dx);
+      collideWalls(e, (dx/d)*e.speed*dt, (dy/d)*e.speed*dt);
+      if(e.isAI) e.updateReload(now);
+    } else { // patrol
+      if(e.patrolTarget){
+        const dx = e.patrolTarget.x - e.x, dy = e.patrolTarget.y - e.y;
+        const d = Math.hypot(dx,dy)||1;
+        e.angle = Math.atan2(dy,dx);
+        collideWalls(e, (dx/d)*e.speed*0.6*dt, (dy/d)*e.speed*0.6*dt);
+      }
+      if(e.isAI) e.updateReload(now);
+    }
+  });
+}
+
+/* ── 渲染 ── */
+function render(){
+  ctx.clearRect(0,0,W,H);
+  ctx.save();
+  ctx.translate(-state.camX, -state.camY);
+
+  // 背景
+  ctx.fillStyle = "#0b1823";
+  ctx.fillRect(state.camX, state.camY, W, H);
+
+  // 网格
+  ctx.strokeStyle = "rgba(61,214,255,.06)";
+  ctx.lineWidth = 1;
+  const gs = 80;
+  const sx = Math.floor(state.camX/gs)*gs, sy = Math.floor(state.camY/gs)*gs;
+  for(let x=sx; x<state.camX+W; x+=gs){
+    ctx.beginPath(); ctx.moveTo(x, state.camY); ctx.lineTo(x, state.camY+H); ctx.stroke();
+  }
+  for(let y=sy; y<state.camY+H; y+=gs){
+    ctx.beginPath(); ctx.moveTo(state.camX, y); ctx.lineTo(state.camX+W, y); ctx.stroke();
+  }
+
+  // 点位
+  state.map.sites.forEach(s=>{
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+    ctx.fillStyle = "rgba(239,68,68,.08)"; ctx.fill();
+    ctx.strokeStyle = "rgba(239,68,68,.45)"; ctx.setLineDash([6,6]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#ef4444"; ctx.font = "bold 18px monospace"; ctx.textAlign="center";
+    ctx.fillText(s.name+" SITE", s.x, s.y+5);
+  });
+
+  // 墙
+  ctx.fillStyle = "#1a2a3a";
+  ctx.strokeStyle = "#3dd6ff"; ctx.lineWidth = 1.5;
+  state.map.walls.forEach(w=>{ ctx.fillRect(w.x,w.y,w.w,w.h); ctx.strokeRect(w.x,w.y,w.w,w.h); });
+
+  // 烟雾
+  state.smokes.forEach(s=>{
+    ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+    const a = Math.min(.75, s.ttl/4000);
+    ctx.fillStyle = `rgba(200,210,220,${a*.8})`; ctx.fill();
+  });
+
+  // 子弹
+  ctx.fillStyle = "#ffd166";
+  state.bullets.forEach(b=>{
+    ctx.beginPath(); ctx.arc(b.x,b.y,2.5,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle = "rgba(255,209,102,.4)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x-b.vx*0.015, b.y-b.vy*0.015); ctx.stroke();
+  });
+
+  // 特效
+  state.effects.forEach(e=>{
+    if(e.type==="nuke"){
+      ctx.beginPath(); ctx.arc(e.x,e.y,e.r,0,Math.PI*2);
+      const a = e.ttl/600;
+      ctx.fillStyle = `rgba(239,68,68,${a*.6})`; ctx.fill();
+      ctx.strokeStyle = `rgba(255,209,102,${a})`; ctx.lineWidth = 4; ctx.stroke();
+    } else if(e.type==="spark"){
+      const a = e.ttl/200;
+      ctx.fillStyle = `rgba(255,209,102,${a})`;
+      ctx.beginPath(); ctx.arc(e.x,e.y,3,0,Math.PI*2); ctx.fill();
+    } else if(e.type==="blood"){
+      const a = e.ttl/200;
+      ctx.fillStyle = `rgba(239,68,68,${a})`;
+      ctx.beginPath(); ctx.arc(e.x,e.y,3,0,Math.PI*2); ctx.fill();
+    }
+  });
+
+  // 角色
+  const allEntities = [state.player, ...state.allies, ...state.enemies].filter(Boolean);
+  allEntities.forEach(e=>{
+    if(!e.alive){
+      ctx.fillStyle = "rgba(100,100,100,.3)";
+      ctx.beginPath(); ctx.arc(e.x,e.y,14,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = "#666"; ctx.font = "10px monospace"; ctx.textAlign="center";
+      ctx.fillText("KIA", e.x, e.y+4);
+      return;
+    }
+    // 身体
+    ctx.beginPath(); ctx.arc(e.x,e.y,13,0,Math.PI*2);
+    ctx.fillStyle = e.team==="blue" ? "#3dd6ff" : "#ff6b6b"; ctx.fill();
+    ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5; ctx.stroke();
+    // 瞄准线
+    ctx.strokeStyle = e.team==="blue" ? "rgba(61,214,255,.35)" : "rgba(255,107,107,.35)"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(e.x,e.y); ctx.lineTo(e.x + Math.cos(e.angle)*28, e.y + Math.sin(e.angle)*28); ctx.stroke();
+    // 名字
+    ctx.fillStyle = "#fff"; ctx.font = "10px monospace"; ctx.textAlign="center";
+    ctx.fillText(e.name, e.x, e.y-18);
+    // HP 条
+    ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(e.x-15, e.y-10, 30, 3);
+    ctx.fillStyle = e.hp>50 ? "#22c55e" : e.hp>25 ? "#f59e0b" : "#ef4444";
+    ctx.fillRect(e.x-15, e.y-10, 30*(e.hp/e.maxHp), 3);
+    if(e===state.player){
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(e.x,e.y,15,0,Math.PI*2); ctx.stroke();
+    }
+  });
+
+  ctx.restore();
+
+  // ── 小地图 ──
+  mini.clearRect(0,0,140,140);
+  const mx = 140/state.map.w, my = 140/state.map.h;
+  mini.fillStyle = "#0b1823"; mini.fillRect(0,0,140,140);
+  mini.strokeStyle = "rgba(255,255,255,.3)"; mini.lineWidth = 1;
+  state.map.walls.forEach(w=>{ mini.fillStyle = "#1a2a3a"; mini.fillRect(w.x*mx,w.y*my,w.w*mx,w.h*my); });
+  state.map.sites.forEach(s=>{
+    mini.strokeStyle = "#ef4444"; mini.beginPath(); mini.arc(s.x*mx,s.y*my,s.r*mx,0,Math.PI*2); mini.stroke();
+  });
+  const teams = [[state.player,...state.allies,"#3dd6ff"],[...state.enemies,"#ff6b6b"]];
+  teams.forEach(list=>{
+    const col = list.pop();
+    list.forEach(e=>{ if(!e.alive) return; mini.fillStyle = col; mini.beginPath(); mini.arc(e.x*mx,e.y*my,2,0,Math.PI*2); mini.fill(); });
+  });
+  // 烟雾
+  mini.fillStyle = "rgba(200,210,220,.25)";
+  state.smokes.forEach(s=>{ mini.beginPath(); mini.arc(s.x*mx,s.y*my,s.r*mx,0,Math.PI*2); mini.fill(); });
+}
+
+/* ── Setup 页面交互 ── */
+document.querySelectorAll(".mapCard").forEach(c=>{
+  c.onclick = ()=>{
+    document.querySelectorAll(".mapCard").forEach(x=>x.classList.remove("active"));
+    c.classList.add("active");
+  };
+});
+document.getElementById("startBtn").onclick = ()=>{
+  startGame();
+};
+
+addChat("系统","⚔️ Valorant Clone 已就绪！点击「开始游戏」", "sys");
+</script>
+</body>
+</html>

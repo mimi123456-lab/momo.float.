@@ -1,4 +1,4 @@
-import { DOUDIZHU_GAME_HTML, TRUTH_OR_DARE_GAME_HTML, INFINITE_DUNGEON_GAME_HTML, INFINITE_DUNGEON_CHAT_GAME_HTML, INFINITE_DRAMA_CHAT_GAME_HTML } from "./game-builtin-html";
+import { DOUDIZHU_GAME_HTML, TRUTH_OR_DARE_GAME_HTML, INFINITE_DUNGEON_GAME_HTML, INFINITE_DUNGEON_CHAT_GAME_HTML, INFINITE_DRAMA_CHAT_GAME_HTML, VALORANT_CLONE_GAME_HTML } from "./game-builtin-html";
 import type { GameTemplate } from "./game-types";
 
 const now = "2026-06-06T00:00:00.000Z";
@@ -93,6 +93,20 @@ export const GAME_BUILTIN_TEMPLATES: GameTemplate[] = [
     roleSlots: [],
     pickerHtml: EMPTY_PICKER_HTML,
     gameHtml: INFINITE_DRAMA_CHAT_GAME_HTML,
+    allowExternalControl: true,
+  }),
+  template({
+    id: "builtin_game_valorant_clone",
+    title: "Valorant Clone · 和角色一起打",
+    codeName: "VALORANT_CLONE",
+    subtitle: "Canvas 2D 枪战 · 角色开麦当 AI 队友",
+    synopsis: "简化版无畏契约。WASD 移动、鼠标瞄准、买枪（Phantom/Vandal/Operator 等 8 种）、释放技能（Dash/Heal/Smoke/Nuke）、小地图、回合制 5v5、击杀赚金币。你的 momo-float 角色会自动绑定成一位蓝方队友，在战斗中开麦用她自己的语气说战况反馈（「B 连接有动静」「我们冲！」）。每回合结束写入角色长期记忆。",
+    playNote: "浏览器 Canvas 2D 枪战，和 Valorant 核心循环对齐：回合制 → 购买阶段 → 战斗 → 结算。玩家是蓝方，4 位 AI 队友里第 1 位会被替换成你选的角色（通过 A.listAvailableCharacters 获取），该队友每隔几秒/在关键节点会用 LLM 生成一句话（战况/建议）。敌人是 5 个 AI（状态机：patrol/fight/retreat）。简化 Bind 风格地图，A/B 两个 site。",
+    coverImage: "",
+    tags: ["枪战", "FPS", "Valorant", "图形", "实时"],
+    roleSlots: [],
+    pickerHtml: EMPTY_PICKER_HTML,
+    gameHtml: VALORANT_CLONE_GAME_HTML,
     allowExternalControl: true,
   }),
 ];
