@@ -591,7 +591,7 @@ function endRound(winner){
   if(state.phase==="roundEnd") return;
   state.phase="roundEnd";
   if(winner==="blue") state.scoreBlue++; else state.scoreRed++;
-  try{ if(state.charAIId){ A.recordGameEvent?.({characterIds:[state.charAIId], summary:`Valorant Clone ${state.map.name} 第 ${state.round} 回合：${winner==="blue"?"胜利":"失败"}（你是 ${state.hero.name}）`}); } }catch(e){}
+  try{ if(state.charAIId){ AiPhoneGame.recordGameEvent?.({characterIds:[state.charAIId], summary:`Valorant Clone ${state.map.name} 第 ${state.round} 回合：${winner==="blue"?"胜利":"失败"}（你是 ${state.hero.name}）`}); } }catch(e){}
   const overlay = document.getElementById("overlay");
   overlay.className = "overlay " + (winner==="blue"?"blue":"red");
   overlay.style.display="flex";
@@ -1367,9 +1367,9 @@ function toggleBuyMenu(){
 
 /* ═══ Char 绑定 + LLM 自主选英雄 + 开麦 ═══ */
 async function setupCharBind(userCharId){
-  if(!window.A?.listAvailableCharacters) return;
+  if(!window.AiPhoneGame?.listAvailableCharacters) return;
   let chars;
-  try{ chars = await A.listAvailableCharacters(); }
+  try{ chars = await AiPhoneGame.listAvailableCharacters(); }
   catch(e){ addFloat("⚠️ 角色加载失败，AI 队友替代"); return; }
   if(!chars?.length){ addFloat("⚠️ 没有角色可用，AI 队友替代"); return; }
   let c = chars.find(x=>(x._id||x.id)===userCharId) || chars[0];
@@ -1382,10 +1382,10 @@ async function setupCharBind(userCharId){
   const availableHeroes = otherHeroes.map(h=>`${h.id}|${h.name}|${h.roleCN}`).join("\n");
   let chosenHeroId = otherHeroes[Math.floor(Math.random()*otherHeroes.length)].id; // 默认从剩余里随机
 
-  if(window.A?.callLLM){
+  if(window.AiPhoneGame?.callLLM){
     addFloat(`🤖 ${state.charAIName} 正在选英雄…`, "char");
     try{
-      const resp = await A.callLLM({
+      const resp = await AiPhoneGame.callLLM({
         characterId: state.charAIId,
         messages:[
           {role:"system", content:`你是玩家 Valorant 的队友，要选一个英雄。绝对禁止跟玩家选同一个英雄！玩家已经选了 ${playerHeroName}，你选别的！只能输出英雄 id，不要解释。`},
@@ -1409,7 +1409,7 @@ ${availableHeroes}
 }
 
 async function runCharCommentary(forced){
-  if(!window.A?.callLLM || !state.charAIId) return;
+  if(!window.AiPhoneGame?.callLLM || !state.charAIId) return;
   const p=state.player;
   const charAlly = state.allies[0]; // char 绑定的队友
   const myHeroId = charAlly?.heroId || state.heroId;
@@ -1426,7 +1426,7 @@ async function runCharCommentary(forced){
 ${forced?`玩家刚说了/做了：「${forced}」`:state.scanTimer>0?"大招扫过！敌人位置暴露！":""}
 请用 Valorant 队友开麦的语气，说一句 10-25 字的话，结合你自己 ${myHero.name} 的身份（例如贤者可以说治疗，捷风可以说冲锋）。只能输出一句话。`;
   try{
-    const resp = await A.callLLM({
+    const resp = await AiPhoneGame.callLLM({
       characterId: state.charAIId,
       messages:[
         {role:"system", content:`你叫 ${state.charAIName}，是玩家的 Valorant 队友。你选的英雄是 ${myHero.name}（${myHero.roleCN}）。你要以 Valorant 语音频道队友的口吻说短话，简体中文。你的性格：${state.charPersonality||"活泼打游戏的朋友"}。只能输出一句话，不要前缀。`},
@@ -1442,12 +1442,12 @@ ${forced?`玩家刚说了/做了：「${forced}」`:state.scanTimer>0?"大招扫
 }
 
 async function runCharFinalLine(){
-  if(!window.A?.callLLM || !state.charAIId) return;
+  if(!window.AiPhoneGame?.callLLM || !state.charAIId) return;
   const winner = state.scoreBlue>=state.scoreRed?"赢了":"输了";
   const charAlly = state.allies[0];
   const myHero = HEROES[charAlly?.heroId || state.heroId];
   try{
-    const resp = await A.callLLM({
+    const resp = await AiPhoneGame.callLLM({
       characterId: state.charAIId,
       messages:[
         {role:"system", content:`你叫 ${state.charAIName}，Valorant 队友，你选的英雄是 ${myHero.name}（${myHero.roleCN}）。性格：${state.charPersonality||"活泼"}。只能输出一句话（15-35字）。`},
@@ -1481,10 +1481,10 @@ function renderSetup(){
   // ═══ 加载角色列表 ═══
   const charCards = document.getElementById("charCards");
   let pendingCharId = null; // 用户选的角色
-  if(!window.A?.listAvailableCharacters){
+  if(!window.AiPhoneGame?.listAvailableCharacters){
     charCards.innerHTML = `<div style="color:#6b7890;font-size:12px;padding:8px">⚠️ 当前不是 momo-float 环境，角色绑定不可用（会用 AI 队友）</div>`;
   } else {
-    A.listAvailableCharacters().then(chars=>{
+    AiPhoneGame.listAvailableCharacters().then(chars=>{
       charCards.innerHTML = "";
       if(!chars?.length){
         charCards.innerHTML = `<div style="color:#6b7890;font-size:12px;padding:8px">⚠️ 没有可用角色，AI 队友替代</div>`;
@@ -1517,8 +1517,7 @@ function renderSetup(){
     const hk=hc.querySelector(".active")?.dataset.heroKey;
     if(!mk||!hk){ alert("请选地图和英雄"); return; }
     document.getElementById("setupScreen").style.display="none";
-    initGame(mk,hk);
-    setupCharBind(pendingCharId);
+    requestAnimationFrame(()=>{ resize(); initGame(mk,hk); setupCharBind(pendingCharId); });
   };
 }
 renderSetup();
