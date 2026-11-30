@@ -6,6 +6,18 @@
 <style>
   *{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
   html,body{height:100%;overflow:hidden;background:#0a0f1a;color:#e6edf3;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+
+  /* ═══ 强制横屏：竖屏手机时把整个 app 旋转 ═══ */
+  #landscapeWrap{position:fixed;inset:0;overflow:hidden}
+  body.portrait #landscapeWrap{
+    position:fixed;
+    top:0; left:0;
+    width:100vh; height:100vw;
+    transform-origin:left top;
+    transform:rotate(90deg) translateY(-100vh);
+  }
+  .landscape-hint{display:none;position:fixed;top:10px;left:50%;transform:translateX(-50%);background:rgba(61,214,255,.18);border:1px solid rgba(61,214,255,.5);color:#9de3f5;padding:6px 14px;border-radius:20px;font-size:12px;z-index:999;pointer-events:none}
+  body.portrait .landscape-hint{display:block}
   #app{display:flex;height:100%;width:100%}
   .game-area{flex:1;position:relative;background:#000;overflow:hidden}
   canvas#game{width:100%;height:100%;display:block;cursor:crosshair}
@@ -112,6 +124,8 @@
 </style>
 </head>
 <body>
+<div class="landscape-hint">📱 已自动旋转为横屏模式</div>
+<div id="landscapeWrap">
 <div id="app">
   <div class="game-area" id="gameArea">
     <canvas id="game"></canvas>
@@ -196,6 +210,7 @@
 </div>
 <div class="overlay" id="overlay" style="display:none"></div>
 <div class="damaged" id="damagedFlash" style="display:none"></div>
+</div><!-- /landscapeWrap -->
 
 <script>
 /* ── 画布尺寸 + Raycasting 配置 ── */
@@ -204,13 +219,25 @@ const ctx = canvas.getContext("2d", { alpha:false });
 const miniCanvas = document.getElementById("minimap");
 const miniCtx = miniCanvas.getContext("2d");
 let FOV = Math.PI/3, NUM_RAYS = 256, WALL_STRIPE_W = 1;
+
+/* ═══ 强制横屏：检测手机竖屏时自动旋转 ═══ */
+function checkPortrait(){
+  const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.matchMedia("(pointer:coarse)").matches;
+  const isPortrait = window.innerHeight > window.innerWidth;
+  document.body.classList.toggle("portrait", isMobile && isPortrait);
+}
+checkPortrait();
+window.addEventListener("orientationchange", ()=>{ setTimeout(checkPortrait, 100); });
+
 function resize(){
   const r = canvas.parentElement.getBoundingClientRect();
   canvas.width = r.width; canvas.height = r.height;
   miniCanvas.width = 140; miniCanvas.height = 140;
   WALL_STRIPE_W = canvas.width / NUM_RAYS;
 }
-window.addEventListener("resize", resize); resize();
+window.addEventListener("resize", ()=>{ checkPortrait(); resize(); });
+window.addEventListener("orientationchange", ()=>{ setTimeout(()=>{ checkPortrait(); resize(); }, 150); });
+resize();
 
 /* ═══ 地图（字符矩阵） ═══ */
 const MAPS = {
