@@ -1365,38 +1365,70 @@ function toggleBuyMenu(){
   });
 }
 
-/* ═══ Char 绑定 + LLM 开麦 ═══ */
-function setupCharBind(userCharId){
+/* ═══ Char 绑定 + LLM 自主选英雄 + 开麦 ═══ */
+async function setupCharBind(userCharId){
   if(!window.A?.listAvailableCharacters) return;
-  A.listAvailableCharacters().then(chars=>{
-    if(!chars?.length){ addFloat("⚠️ 没有角色可用，AI 队友替代"); return; }
-    // 用户选了特定角色 → 找那个；没选 → 用第 1 个
-    let c = chars.find(x=>(x._id||x.id)===userCharId) || chars[0];
-    state.charAIId = c._id || c.id; state.charAIName = c.name || "角色";
-    const ally = state.allies[0];
-    ally.name = state.charAIName; ally.isCharBound = true; ally.weapon = "phantom"; ally.heroId = state.heroId;
-    addFloat(`🤖 ${state.charAIName}（绑定 ${state.hero.name}）已加入队伍！`, "char");
-  }).catch(e=>{ addFloat("⚠️ 角色绑定失败，AI 队友替代"); });
+  let chars;
+  try{ chars = await A.listAvailableCharacters(); }
+  catch(e){ addFloat("⚠️ 角色加载失败，AI 队友替代"); return; }
+  if(!chars?.length){ addFloat("⚠️ 没有角色可用，AI 队友替代"); return; }
+  let c = chars.find(x=>(x._id||x.id)===userCharId) || chars[0];
+  state.charAIId = c._id || c.id; state.charAIName = c.name || "角色";
+  state.charPersonality = c.personality || c.description || "";
+
+  // ═══ LLM 让 char 自己选英雄 ═══
+  const availableHeroes = Object.values(HEROES).map(h=>`${h.id}|${h.name}|${h.roleCN}`).join("\n");
+  let chosenHeroId = state.heroId; // 默认跟玩家一样（兜底）
+
+  if(window.A?.callLLM){
+    addFloat(`🤖 ${state.charAIName} 正在选英雄…`, "char");
+    try{
+      const resp = await A.callLLM({
+        characterId: state.charAIId,
+        messages:[
+          {role:"system", content:`你选一个 Valorant Clone 里的英雄，输出格式只能是一个英雄的 id（例如 jett, sage, mudie 等），不要解释，不要输出别的。选一个最符合你性格的。`},
+          {role:"user", content:`英雄列表：
+${availableHeroes}
+你（${state.charAIName}）的性格：${state.charPersonality || "未指定"}
+玩家选了 ${HEROES[state.heroId].name}，你选哪个？只输出英雄 id。`}
+        ]
+      });
+      const raw = resp?.trim().toLowerCase() || "";
+      // 从回复里找有效 heroId（LLM 可能废话）
+      const match = raw.match(/\b(jett|sage|zero|mudie|gaike|yijue|mihe|sikai)\b/);
+      if(match && HEROES[match[1]]) chosenHeroId = match[1];
+    }catch(e){}
+  }
+
+  const ally = state.allies[0];
+  ally.name = state.charAIName; ally.isCharBound = true; ally.weapon = "phantom";
+  ally.heroId = chosenHeroId;
+  const chosenHero = HEROES[chosenHeroId];
+  addFloat(`🤖 ${state.charAIName} 选了 ${chosenHero.emoji} ${chosenHero.name}（${chosenHero.roleCN}）！`, "char");
 }
 
 async function runCharCommentary(forced){
   if(!window.A?.callLLM || !state.charAIId) return;
   const p=state.player;
+  const charAlly = state.allies[0]; // char 绑定的队友
+  const myHeroId = charAlly?.heroId || state.heroId;
+  const myHero = HEROES[myHeroId];
   const aliveA=state.allies.filter(a=>a.alive).length+(p.alive?1:0);
   const aliveE=state.enemies.filter(e=>e.alive).length;
   const wp=WEAPONS[p.weapon];
-  const prompt = `你正在玩第一视角 Valorant Clone，绑定为玩家的 Valorant 队友（${state.hero.name}）。
-当前回合 ${state.round}，己方存活 ${aliveA}，敌方存活 ${aliveE}
-玩家血 ${Math.floor(p.hp)}，武器 ${wp.name}
+  const myHp = Math.floor(charAlly?.hp || 100);
+  const myX = charAlly?.cd.X<=0?"已就绪":("冷却中 "+Math.ceil(charAlly?.cd.X||0)+"s");
+  const prompt = `当前回合 ${state.round}，己方存活 ${aliveA}，敌方存活 ${aliveE}
+你（${state.charAIName}）是 ${myHero.emoji} ${myHero.name}（${myHero.roleCN}），血 ${myHp}，大招 ${myX}
+玩家选了 ${state.hero.name}，血 ${Math.floor(p.hp)}，武器 ${wp.name}
 炸弹：${state.spike?(state.spike.planted?`在 ${state.spike.site} 点爆炸倒计时 ${Math.ceil(state.spike.remaining||0)}s`:"未安放"):"无"}
-大招状态：${p.cd.X<=0?"已就绪":"冷却中 "+Math.ceil(p.cd.X)+"s"}
 ${forced?`玩家刚说了/做了：「${forced}」`:state.scanTimer>0?"大招扫过！敌人位置暴露！":""}
-请用第一人称（"我"），Valorant 队友开麦的语气，说一句 10-25 字的话。只能输出一句话。`;
+请用 Valorant 队友开麦的语气，说一句 10-25 字的话，结合你自己 ${myHero.name} 的身份（例如贤者可以说治疗，捷风可以说冲锋）。只能输出一句话。`;
   try{
     const resp = await A.callLLM({
       characterId: state.charAIId,
       messages:[
-        {role:"system", content:`你是玩家 Valorant 里的队友 ${state.hero.name}，玩家选了你这个英雄。简体中文，活泼打游戏的朋友语气，可以开游戏梗但别粗口。只能说一句短话。`},
+        {role:"system", content:`你叫 ${state.charAIName}，是玩家的 Valorant 队友。你选的英雄是 ${myHero.name}（${myHero.roleCN}）。你要以 Valorant 语音频道队友的口吻说短话，简体中文。你的性格：${state.charPersonality||"活泼打游戏的朋友"}。只能输出一句话，不要前缀。`},
         {role:"user", content: prompt}
       ]
     });
@@ -1411,12 +1443,14 @@ ${forced?`玩家刚说了/做了：「${forced}」`:state.scanTimer>0?"大招扫
 async function runCharFinalLine(){
   if(!window.A?.callLLM || !state.charAIId) return;
   const winner = state.scoreBlue>=state.scoreRed?"赢了":"输了";
+  const charAlly = state.allies[0];
+  const myHero = HEROES[charAlly?.heroId || state.heroId];
   try{
     const resp = await A.callLLM({
       characterId: state.charAIId,
       messages:[
-        {role:"system", content:`你是玩家 Valorant 里的队友 ${state.hero.name}。`},
-        {role:"user", content:`这回合 ${winner} 了，用一句话（20字内）评价战斗，要像你的角色性格。`}
+        {role:"system", content:`你叫 ${state.charAIName}，Valorant 队友，你选的英雄是 ${myHero.name}（${myHero.roleCN}）。性格：${state.charPersonality||"活泼"}。只能输出一句话（15-35字）。`},
+        {role:"user", content:`这回合 ${winner}，作为 ${myHero.name} 说一句收尾的话。`}
       ]
     });
     const text=(resp?.content||resp?.message||"").trim();
