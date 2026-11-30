@@ -176,6 +176,8 @@
       <div class="cards" id="mapCards"></div>
       <h2>选择英雄</h2>
       <div class="cards" id="heroCards"></div>
+      <h2 style="margin-top:24px">绑定角色（和你一起开麦打！）<span style="font-size:11px;color:#6b7890">— 可不选，默认第一个</span></h2>
+      <div class="cards" id="charCards"><div style="color:#6b7890;font-size:12px;padding:8px">加载中…</div></div>
       <button class="setup-start" id="startBtn">⚔️ 开始战斗</button>
       <div style="font-size:11px;color:#6b7890;margin-top:10px;text-align:center">WASD 移动 · 鼠标瞄准 · 左键射击 · R 换弹 · B 买枪 · 1-5 切枪 · Q/E/C/X 技能 · Shift 蹲 · F 下包/拆包</div>
     </div>
@@ -1364,11 +1366,12 @@ function toggleBuyMenu(){
 }
 
 /* ═══ Char 绑定 + LLM 开麦 ═══ */
-function setupCharBind(){
+function setupCharBind(userCharId){
   if(!window.A?.listAvailableCharacters) return;
   A.listAvailableCharacters().then(chars=>{
     if(!chars?.length){ addFloat("⚠️ 没有角色可用，AI 队友替代"); return; }
-    const c = chars[0];
+    // 用户选了特定角色 → 找那个；没选 → 用第 1 个
+    let c = chars.find(x=>(x._id||x.id)===userCharId) || chars[0];
     state.charAIId = c._id || c.id; state.charAIName = c.name || "角色";
     const ally = state.allies[0];
     ally.name = state.charAIName; ally.isCharBound = true; ally.weapon = "phantom"; ally.heroId = state.heroId;
@@ -1439,11 +1442,48 @@ function renderSetup(){
   });
   mc.firstChild.classList.add("active");
   hc.querySelector('[data-hero-key="jett"]').classList.add("active");
+
+  // ═══ 加载角色列表 ═══
+  const charCards = document.getElementById("charCards");
+  let pendingCharId = null; // 用户选的角色
+  if(!window.A?.listAvailableCharacters){
+    charCards.innerHTML = `<div style="color:#6b7890;font-size:12px;padding:8px">⚠️ 当前不是 momo-float 环境，角色绑定不可用（会用 AI 队友）</div>`;
+  } else {
+    A.listAvailableCharacters().then(chars=>{
+      charCards.innerHTML = "";
+      if(!chars?.length){
+        charCards.innerHTML = `<div style="color:#6b7890;font-size:12px;padding:8px">⚠️ 没有可用角色，AI 队友替代</div>`;
+      } else {
+        chars.forEach(ch=>{
+          const c = document.createElement("div"); c.className = "setup-card";
+          c.dataset.charId = ch._id || ch.id;
+          const avatar = ch.avatarUrl || ch.avatar || ch.emoji || "🧑";
+          const name = ch.name || ch._name || "角色";
+          const hint = ch.personality ? `<div class="role" style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ch.personality}</div>` : "";
+          c.innerHTML = `<div class="big">${avatar}</div><div class="name">${name}</div>${hint}`;
+          c.onclick = ()=>{
+            charCards.querySelectorAll(".setup-card").forEach(x=>x.classList.remove("active"));
+            c.classList.add("active");
+            pendingCharId = c.dataset.charId;
+          };
+          charCards.appendChild(c);
+        });
+        // 默认选第一个
+        charCards.firstChild.classList.add("active");
+        pendingCharId = charCards.firstChild.dataset.charId;
+      }
+    }).catch(e=>{
+      charCards.innerHTML = `<div style="color:#6b7890;font-size:12px;padding:8px">⚠️ 角色加载失败，AI 队友替代</div>`;
+    });
+  }
+
   document.getElementById("startBtn").onclick=()=>{
-    const mk=mc.querySelector(".active").dataset.mapKey;
-    const hk=hc.querySelector(".active").dataset.heroKey;
+    const mk=mc.querySelector(".active")?.dataset.mapKey;
+    const hk=hc.querySelector(".active")?.dataset.heroKey;
+    if(!mk||!hk){ alert("请选地图和英雄"); return; }
     document.getElementById("setupScreen").style.display="none";
-    initGame(mk,hk); setupCharBind();
+    initGame(mk,hk);
+    setupCharBind(pendingCharId);
   };
 }
 renderSetup();
