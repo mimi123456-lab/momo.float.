@@ -1254,7 +1254,20 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
                     onClick={onOpenStoryPhoto}
                     disabled={isSpectator}
                     className="ui-bare-btn text-[var(--c-text)]"
-                    style={isSpectator ? { opacity: 0.35 } : undefined}
+                    data-jf-action="camera"
+                    // 主题（Jasmine-Float 等）只认识自己登记过的按钮，未登记的会被
+                    // 统统塞进输入框右下角同一格，被发送键压住甚至 display:none。
+                    // 内联样式优先级最高：无论主题怎么打标，这个键都固定在发送键左侧。
+                    style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flex: "none",
+                        marginRight: 44,
+                        position: "relative",
+                        zIndex: 5,
+                        opacity: isSpectator ? 0.35 : 1,
+                    }}
                     aria-label="剧情拍照"
                     title="剧情拍照（她 / 我 / 合照）"
                 >
