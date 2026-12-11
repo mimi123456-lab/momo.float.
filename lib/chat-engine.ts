@@ -114,6 +114,9 @@ export class ChatEngineError extends Error {
 }
 
 const LLM_IMAGE_MAX_SIDE = 512;
+// 用户发来的照片/视频拼图要看清细节：512 再叠加 low 精度，等于给模型一张缩略图，
+// 角色只能"看到有张图"，说不清画面内容。用户图片按 1024 送，配合 detail: high。
+const VISION_USER_IMAGE_MAX_SIDE = 1024;
 const LLM_IMAGE_JPEG_QUALITY = 0.72;
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -162,11 +165,11 @@ function dataUrlToBlob(dataUrl: string): Blob | null {
     }
 }
 
-export async function readCompressedImageDataUrl(blob: Blob): Promise<string> {
-    return (await rasterizeImageBlobToJpegDataUrl(blob)) ?? blobToDataUrl(blob);
+export async function readCompressedImageDataUrl(blob: Blob, maxSide: number = LLM_IMAGE_MAX_SIDE): Promise<string> {
+    return (await rasterizeImageBlobToJpegDataUrl(blob, maxSide)) ?? blobToDataUrl(blob);
 }
 
-async function rasterizeImageBlobToJpegDataUrl(blob: Blob): Promise<string | null> {
+async function rasterizeImageBlobToJpegDataUrl(blob: Blob, maxSide: number = LLM_IMAGE_MAX_SIDE): Promise<string | null> {
     if (typeof document === "undefined" || typeof Image === "undefined") {
         return null;
     }
@@ -177,7 +180,7 @@ async function rasterizeImageBlobToJpegDataUrl(blob: Blob): Promise<string | nul
         const sourceHeight = image.naturalHeight || image.height;
         if (!sourceWidth || !sourceHeight) return null;
 
-        const scale = Math.min(1, LLM_IMAGE_MAX_SIDE / Math.max(sourceWidth, sourceHeight));
+        const scale = Math.min(1, maxSide / Math.max(sourceWidth, sourceHeight));
         const width = Math.max(1, Math.round(sourceWidth * scale));
         const height = Math.max(1, Math.round(sourceHeight * scale));
         const canvas = document.createElement("canvas");
@@ -244,25 +247,25 @@ type VisionImageResolveResult =
     | { drop: true }
     | { keep: true };
 
-async function resolveVisionImageRefForApi(imageRef: string): Promise<VisionImageResolveResult> {
+async function resolveVisionImageRefForApi(imageRef: string, maxSide: number = LLM_IMAGE_MAX_SIDE): Promise<VisionImageResolveResult> {
     if (isMediaStoreRef(imageRef)) {
         const result = await loadMediaBlob(imageRef);
         if (!result) return { keep: true };
         if (isGifMimeType(result.mimeType) || isGifMimeType(result.blob.type)) {
-            const staticDataUrl = await rasterizeImageBlobToJpegDataUrl(result.blob);
+            const staticDataUrl = await rasterizeImageBlobToJpegDataUrl(result.blob, maxSide);
             return staticDataUrl ? { url: staticDataUrl } : { drop: true };
         }
-        return { url: await readCompressedImageDataUrl(result.blob) };
+        return { url: await readCompressedImageDataUrl(result.blob, maxSide) };
     }
 
     if (imageRef.startsWith("data:image/")) {
         const blob = dataUrlToBlob(imageRef);
         if (!blob) return { keep: true };
         if (isGifMimeType(getImageRefMimeType(imageRef)) || isGifMimeType(blob.type)) {
-            const staticDataUrl = await rasterizeImageBlobToJpegDataUrl(blob);
+            const staticDataUrl = await rasterizeImageBlobToJpegDataUrl(blob, maxSide);
             return staticDataUrl ? { url: staticDataUrl } : { drop: true };
         }
-        return { url: await readCompressedImageDataUrl(blob) };
+        return { url: await readCompressedImageDataUrl(blob, maxSide) };
     }
 
     try {
@@ -300,7 +303,9 @@ export async function prepareVisionPromptImageMessage(msg: ChatMessage): Promise
     }
 
     if (!isVisionPromptImageMessage(msg) || !msg.mediaUrl) return;
-    const result = await resolveVisionImageRefForApi(msg.mediaUrl);
+    // 用户自己发的图给模型的是"要看内容"的图，按更高分辨率送；角色生成的图沿用 512 省 token。
+    const maxSide = msg.role === "user" ? VISION_USER_IMAGE_MAX_SIDE : LLM_IMAGE_MAX_SIDE;
+    const result = await resolveVisionImageRefForApi(msg.mediaUrl, maxSide);
     if ("url" in result) {
         msg.mediaUrl = result.url;
     } else if ("drop" in result) {

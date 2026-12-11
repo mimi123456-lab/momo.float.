@@ -146,6 +146,7 @@ type PromptBlock = {
     marker: string;
     fromHistory?: boolean;
     imageUrl?: string;      // vision: image URL/data URL attached to this prompt block
+    imageDetail?: "low" | "high";  // 用户发来的图/视频拼图用 high 才看得清细节
     reasoning?: string;
     openRouterReasoningDetails?: unknown[];
     toolCalls?: LLMToolCallPayload[];
@@ -199,6 +200,16 @@ function getPromptVisionImageUrl(msg: ChatMessage): string | undefined {
         return stickerUrl || undefined;
     }
     return undefined;
+}
+
+/**
+ * 视觉精度：用户发来的照片和视频关键帧必须是 high，
+ * low 会被服务端压到 512px，人物、文字、场景细节基本认不出来，
+ * 表现就是「角色看到了但完全不懂照片内容」。
+ * 角色自己生成的图片继续用 low，控制上下文开销。
+ */
+function getPromptVisionImageDetail(msg: ChatMessage): "low" | "high" {
+    return msg.role === "user" ? "high" : "low";
 }
 
 function formatVideoHistoryText(msg: ChatMessage, prefix = ""): string {
@@ -587,6 +598,7 @@ function pushChronologicalShortTermBlocks(params: {
             marker: `History [${item.historyIndex}]`,
             fromHistory: true,
             imageUrl,
+            imageDetail: imageUrl ? getPromptVisionImageDetail(msg) : undefined,
         });
 
         if (msg.isRetracted) {
@@ -1054,6 +1066,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                 marker: `History [${distFromBottom}]`,
                 fromHistory: true,
                 imageUrl,
+                imageDetail: imageUrl ? getPromptVisionImageDetail(msg) : undefined,
             });
 
             // Retracted: keep the original message above, then append a system notice
@@ -1105,7 +1118,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             // Vision message: build multi-part content with image (never merged)
             const parts: LLMContentPart[] = [];
             if (processedText) parts.push({ type: "text", text: processedText });
-            parts.push({ type: "image_url", image_url: { url: b.imageUrl, detail: "low" } });
+            parts.push({ type: "image_url", image_url: { url: b.imageUrl, detail: b.imageDetail ?? "low" } });
             finalPayload.push({
                 role: b.role,
                 content: parts,
@@ -1769,6 +1782,7 @@ function pushGroupChronologicalShortTermBlocks(params: {
             marker: `History [${item.historyIndex}]`,
             fromHistory: true,
             imageUrl,
+            imageDetail: imageUrl ? getPromptVisionImageDetail(msg) : undefined,
         });
     });
 
@@ -2250,6 +2264,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 marker: `History [${distFromBottom}]`,
                 fromHistory: true,
                 imageUrl,
+                imageDetail: imageUrl ? getPromptVisionImageDetail(msg) : undefined,
             });
         });
     }
@@ -2280,7 +2295,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             // Vision message: build multi-part content with image (never merged)
             const parts: LLMContentPart[] = [];
             if (processedText) parts.push({ type: "text", text: processedText });
-            parts.push({ type: "image_url", image_url: { url: b.imageUrl, detail: "low" } });
+            parts.push({ type: "image_url", image_url: { url: b.imageUrl, detail: b.imageDetail ?? "low" } });
             finalPayload.push({
                 role: b.role,
                 content: parts,
