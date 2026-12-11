@@ -316,13 +316,16 @@ export async function prepareVisionPromptImageMessage(msg: ChatMessage): Promise
 function isVisionPromptImageMessage(msg: ChatMessage): boolean {
     return msg.mediaType === "image"
         || (msg.role === "user" && msg.mediaType === "sticker" && Boolean(msg.mediaData?.stickerUrl))
-        || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image");
+        || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image")
+        // 视频的关键帧拼图也是一张要送进视觉上下文的图，必须一起计入「传入最近图片数」，
+        // 否则连发视频会绕过上限，把上下文撑爆。
+        || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "video" && Boolean(msg.mediaData?.videoContactSheetDataUrl));
 }
 
 function hasVisionPromptImageData(msg: ChatMessage): boolean {
-    return msg.mediaType === "sticker"
-        ? Boolean(msg.mediaData?.stickerUrl)
-        : Boolean(msg.mediaUrl);
+    if (msg.mediaType === "sticker") return Boolean(msg.mediaData?.stickerUrl);
+    if (msg.mediaData?.fileType === "video") return Boolean(msg.mediaData?.videoContactSheetDataUrl);
+    return Boolean(msg.mediaUrl);
 }
 
 function stripVisionPromptImageData(msg: ChatMessage): ChatMessage {
@@ -332,6 +335,16 @@ function stripVisionPromptImageData(msg: ChatMessage): ChatMessage {
             mediaData: {
                 ...(msg.mediaData ?? {}),
                 stickerUrl: undefined,
+            },
+        };
+    }
+    if (msg.mediaData?.fileType === "video") {
+        // 只去掉送模型的关键帧拼图，视频本身仍在本地播放。
+        return {
+            ...msg,
+            mediaData: {
+                ...(msg.mediaData ?? {}),
+                videoContactSheetDataUrl: undefined,
             },
         };
     }
