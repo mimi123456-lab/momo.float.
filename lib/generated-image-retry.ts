@@ -1,5 +1,5 @@
 import { saveChatImageToIndexedDB } from "./chat-asset-storage";
-import { syncChatGeneratedImagePromptText, updateChatMessage, type ChatMessage } from "./chat-storage";
+import { syncChatGeneratedImagePromptText, updateChatMessage, upsertImportedChatMessage, type ChatMessage } from "./chat-storage";
 import { generatedImageFilename, generateImageFromConfiguredApi } from "./image-generation-service";
 import { updateMomentPost } from "./moments-storage";
 import type { MomentPost } from "./moments-types";
@@ -37,7 +37,41 @@ export function isPendingChatGeneratedImageMessage(message: Pick<ChatMessage, "m
     return message.mediaType === "image" && message.mediaData?.imageGenerationStatus === "pending";
 }
 
+/**
+ * 更新消息；若消息已不在内存缓存（例如存储重载把缓存换掉了），
+ * 退回 upsert 按同一个 id 覆盖落库，避免生图结果因为「原消息不存在」被丢弃。
+ */
+function applyChatMessagePatch(
+    message: ChatMessage,
+    patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData">>,
+): ChatMessage {
+    const updated = updateChatMessage(message.id, patch);
+    if (updated) return updated;
+    const merged = { ...message, ...patch } as ChatMessage;
+    return upsertImportedChatMessage(merged).message;
+}
+
+// 同一张图可能被多条路径同时触发（流式落库、最终落库、自动重试），
+// 这里做进程内去重，避免同一描述被重复计费调用两次。
+const chatImageInFlight = new Map<string, Promise<ChatMessage>>();
+
 export async function generateAndApplyChatGeneratedImage(
+    message: ChatMessage,
+    characterId?: string,
+    options?: { signal?: AbortSignal; description?: string; useReferenceImage?: boolean; useUserReferenceImage?: boolean },
+): Promise<ChatMessage> {
+    const dedupeKey = `${message.id}::${(options?.description ?? message.mediaData?.label ?? "").trim()}`;
+    const existing = chatImageInFlight.get(dedupeKey);
+    if (existing) return existing;
+    const task = runGenerateAndApplyChatGeneratedImage(message, characterId, options)
+        .finally(() => {
+            chatImageInFlight.delete(dedupeKey);
+        });
+    chatImageInFlight.set(dedupeKey, task);
+    return task;
+}
+
+async function runGenerateAndApplyChatGeneratedImage(
     message: ChatMessage,
     characterId?: string,
     options?: { signal?: AbortSignal; description?: string; useReferenceImage?: boolean; useUserReferenceImage?: boolean },
@@ -102,17 +136,16 @@ export async function generateAndApplyChatGeneratedImage(
             imageGenerationStatus: "generated",
             imageGenerationError: undefined,
         };
-        const updated = updateChatMessage(message.id, {
+        const updated = applyChatMessagePatch(message, {
             content: fileName,
             mediaType: "media_file",
             mediaUrl: generated.dataUrl,
             mediaData: nextData,
         });
-        if (!updated) throw new Error("原消息不存在，无法替换图片");
         dispatchChatMessagesUpdated(updated.sessionId, updated);
         return updated;
     } catch (error) {
-        const failed = updateChatMessage(message.id, {
+        const failed = applyChatMessagePatch(message, {
             mediaData: {
                 ...message.mediaData,
                 label: description,

@@ -3045,10 +3045,20 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
     const scheduleGeneratedImageReplacement = (
         message: ChatMessage,
         characterId?: string,
-        guard?: GenerationRunGuard,
+        _guard?: GenerationRunGuard,
     ): Promise<ChatMessage | null> => {
         if (!isPendingChatGeneratedImageMessage(message)) return Promise.resolve(null);
-        return generateAndApplyChatGeneratedImage(message, characterId || session.contactId, { signal: guard?.signal })
+        // 不再绑定本轮文本生成的 signal：用户紧接着发下一条消息时会取消上一轮 run，
+        // 旧实现会把还在跑的生图一起 abort（图片可能已经在服务端生成并计费），
+        // 表现为「图没出来，再点一次重新生成才有」。生图有自己的去重与失败态。
+        return generateAndApplyChatGeneratedImage(message, characterId || session.contactId)
+            .then(updated => {
+                // 直接回写 UI，不依赖 chat-messages-updated 事件的时序
+                if (updated) {
+                    setMessages(prev => prev.map(m => (m.id === updated.id ? updated : m)));
+                }
+                return updated;
+            })
             .catch(error => {
                 if (!isAbortLikeError(error)) {
                     console.warn("[ImageGeneration] Failed to generate chat image:", error);

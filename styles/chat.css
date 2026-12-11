@@ -7459,38 +7459,67 @@
    Jasmine-Float 主题兼容：输入栏右侧动作按钮防重叠
    该主题把 .chat-input-actions 设成 display:contents，并把所有
    button 固定到同一格 (grid-column:2 / justify-self:end)，
-   导致「返回线上 / 剧情拍照 / 表情」三个按钮重叠，只看得见最后
-   一个，看起来像图标消失。这里按 aria-label 给每个按钮留出位置。
+   导致「剧情拍照 / 表情」重叠，只看得见最上面的一个。
+   「返回线上模式」是主题单独排到第 1 列、带玻璃圆底的按钮，
+   这里绝对不能给它加 margin，否则会被推出容器（之前就是这样消失的）。
    ============================================================ */
-.chat-room-wrapper.jasmine-float .chat-input-actions > button {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-  pointer-events: auto !important;
+.chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="剧情拍照"] {
+  margin-right: 44px !important;
 }
-
 .chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="表情"] {
   margin-right: 6px !important;
 }
-.chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="剧情拍照"] {
-  margin-right: 40px !important;
-}
-.chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="返回线上模式"] {
-  margin-right: 74px !important;
-}
 
-/* 三个按钮都要落在输入框内，正文右侧留出空间 */
-.chat-room-wrapper.jasmine-float .chat-input-textarea {
-  padding-right: 116px !important;
-}
-
-/* 图标尺寸收敛，避免被主题的按钮规则压扁 */
-.chat-room-wrapper.jasmine-float .chat-input-actions > button > svg {
+/* 只收敛这两个按钮的图标尺寸，不碰主题的圆形返回键 */
+.chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="剧情拍照"] > svg,
+.chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="表情"] > svg {
   width: 20px !important;
   height: 20px !important;
   flex: none !important;
+}
+
+/* 正文右侧留出两个图标的宽度，避免文字钻到按钮下面 */
+.chat-room-wrapper.jasmine-float .chat-input-textarea {
+  padding-right: 96px !important;
+}
+
+/* ============================================================
+   线下模式译文定位修复
+   主题把 .chat-bilingual-section-translation 做成绝对定位的「字幕」，
+   基准是气泡下沿（top: calc(100% - 行高/2)）。线下模式用的是列表式
+   .chat-offline-entry，父级 .chat-offline-turn 又有 overflow:hidden，
+   译文于是被推到整块最底部甚至被裁掉，看起来「翻译跑到最下面」。
+   这里把线下的译文改回正常文档流，紧跟原文显示。
+   ============================================================ */
+.chat-room-wrapper.jasmine-float .chat-offline-entry .chat-bilingual-section-translation {
+  position: static;
+  inset: auto;
+  width: auto;
+  max-width: 100% !important;
+  margin: 6px 0 0;
+  padding: 0;
+  background: none !important;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font: inherit !important;
+  color: inherit !important;
+  -webkit-text-fill-color: currentColor;
+  -webkit-text-stroke: 0;
+  text-shadow: none !important;
+  text-align: inherit;
+  opacity: 1 !important;
+  white-space: normal;
+}
+
+.chat-room-wrapper.jasmine-float .chat-offline-entry .chat-bilingual-divider {
+  display: block;
+  margin: 5px 0 3px;
+  opacity: 0.3;
+}
+
+.chat-room-wrapper.jasmine-float .chat-offline-entry .chat-bilingual-toggle {
+  align-self: flex-start;
 }
 
 /* ============================================================
