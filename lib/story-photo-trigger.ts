@@ -150,11 +150,14 @@ export async function pushStoryPhotoMessage(params: {
     sessionId: string;
     characterId: string;
     description: string;
+    /** 手动拍照/自动 CG 可以强制指定主体，避免「她/你」导致判断反转。 */
+    subject?: StoryPhotoSubject;
     signal?: AbortSignal;
 }): Promise<StoryMessage | null> {
     const generated = await generateStoryPhotoData({
         characterId: params.characterId,
         description: params.description,
+        subject: params.subject,
         signal: params.signal,
     });
     if (!generated) return null;

@@ -33,6 +33,7 @@ import { createPortal } from "react-dom";
 import { CHARACTERS_UPDATED_EVENT, loadCharacters } from "@/lib/character-storage";
 import { runSummarizationPipeline } from "@/lib/memory-summarizer";
 import { setSessionOfflineMode } from "@/lib/chat-offline-mode";
+import { generateChatOfflineCg } from "@/lib/chat-offline-cg";
 import { Character } from "@/lib/character-types";
 import { loadCustomAppChatPlusActions, type RegisteredCustomAppChatPlusAction } from "@/lib/custom-app-chat-directives";
 import { CUSTOM_APPS_UPDATED_EVENT, getInstalledCustomApp } from "@/lib/custom-app-storage";
@@ -75,7 +76,7 @@ import { loadDeliveredShoppingGifts, type ShoppingGiftCandidate } from "@/lib/sh
 import { settleShoppingPaymentRequest } from "@/lib/shopping-payment-request";
 import type { RegexConfig } from "@/lib/settings-types";
 import { MacroEngine } from "@/lib/macro-engine";
-import { storeMediaBlob } from "@/lib/media-cache-storage";
+import { loadMediaBlob, storeMediaBlob } from "@/lib/media-cache-storage";
 import {
     createPendingChatGeneratedImageData,
     generateAndApplyChatGeneratedImage,
@@ -368,6 +369,35 @@ const CHAT_THEATER_MODE_PREFIX = "chat-theater-mode:";
 const GENERATING_LOCK_TTL_MS = 5 * 60 * 1000;
 const OFFLINE_INITIAL_LOAD = 10;
 const OFFLINE_LOAD_MORE_COUNT = 10;
+
+/** 线下自动 CG：把 media-store 引用解析成可显示的 objectURL，卸载时释放。 */
+function OfflineCgImage({ mediaRef }: { mediaRef: string }) {
+    const [url, setUrl] = useState<string | null>(null);
+    useEffect(() => {
+        let alive = true;
+        let objectUrl: string | null = null;
+        void (async () => {
+            try {
+                const media = await loadMediaBlob(mediaRef);
+                if (!media || !alive) return;
+                objectUrl = URL.createObjectURL(media.blob);
+                setUrl(objectUrl);
+            } catch {
+                /* 图片丢了就不显示，不影响正文 */
+            }
+        })();
+        return () => {
+            alive = false;
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+        };
+    }, [mediaRef]);
+    if (!url) return null;
+    return (
+        <div className="chat-offline-cg">
+            <img src={url} alt="剧情画面" loading="lazy" />
+        </div>
+    );
+}
 
 type PendingNativeToolCall = {
     id: string;
@@ -4953,6 +4983,22 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                     thinkingTag: result.thinkingTag,
                 });
                 setOfflineTurns(prev => [...prev, saved]);
+                // 线下自动 CG：每轮回复后按剧情生成一张双人同框画面（只展示，不进提示词）。
+                if (!session.isGroup && session.contactId) {
+                    void generateChatOfflineCg({
+                        sessionId: session.id,
+                        characterId: session.contactId,
+                        turnId: saved.id,
+                        userContent: currentText,
+                        assistantContent,
+                        signal: offlineRun.controller.signal,
+                    }).then((mediaRef) => {
+                        if (!mediaRef) return;
+                        setOfflineTurns(prev => prev.map(turn => (
+                            turn.id === saved.id ? { ...turn, imageRef: mediaRef } : turn
+                        )));
+                    }).catch(() => undefined);
+                }
             } catch (error: any) {
                 if (!isCurrentOfflineRun() || isAbortLikeError(error)) return;
                 offlineTextInputRef.current?.setText(currentText);
@@ -6363,6 +6409,7 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                                             defaultExpanded={session.collapseBilingualTranslation !== false ? false : true}
                                         />
                                     </div>
+                                    {turn.imageRef ? <OfflineCgImage mediaRef={turn.imageRef} /> : null}
                                     {turn.summary.trim() && (
                                         <details className="chat-offline-summary-fold">
                                             <summary>摘要（{turn.summaryTag || "summary"}）</summary>

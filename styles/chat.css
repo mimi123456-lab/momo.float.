@@ -7454,3 +7454,62 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--c-text) 8%, transparent);
 }
+
+/* ============================================================
+   Jasmine-Float 主题兼容：输入栏右侧动作按钮防重叠
+   该主题把 .chat-input-actions 设成 display:contents，并把所有
+   button 固定到同一格 (grid-column:2 / justify-self:end)，
+   导致「返回线上 / 剧情拍照 / 表情」三个按钮重叠，只看得见最后
+   一个，看起来像图标消失。这里按 aria-label 给每个按钮留出位置。
+   ============================================================ */
+.chat-room-wrapper.jasmine-float .chat-input-actions > button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+.chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="表情"] {
+  margin-right: 6px !important;
+}
+.chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="剧情拍照"] {
+  margin-right: 40px !important;
+}
+.chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="返回线上模式"] {
+  margin-right: 74px !important;
+}
+
+/* 三个按钮都要落在输入框内，正文右侧留出空间 */
+.chat-room-wrapper.jasmine-float .chat-input-textarea {
+  padding-right: 116px !important;
+}
+
+/* 图标尺寸收敛，避免被主题的按钮规则压扁 */
+.chat-room-wrapper.jasmine-float .chat-input-actions > button > svg {
+  width: 20px !important;
+  height: 20px !important;
+  flex: none !important;
+}
+
+/* ============================================================
+   线下模式自动 CG：附在 assistant 轮次下方的一张画面
+   ============================================================ */
+.chat-offline-entry[data-role="assistant"] .chat-offline-cg {
+  margin-top: 8px;
+  max-width: min(78%, 340px);
+  align-self: flex-start;
+  border-radius: 14px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--c-text) 6%, transparent);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+}
+
+.chat-offline-entry[data-role="assistant"] .chat-offline-cg img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+  border-radius: 14px;
+}

@@ -858,6 +858,8 @@ export async function generateImageFromConfiguredApi(params: {
   useReferenceImage?: boolean;
   /** 强制是否加入角色当前绑定用户的参考图；未传时根据合照/用户照片语义自动判断。 */
   includeUserReferenceImage?: boolean;
+  /** 追加到提示词末尾的额外约束（例如声明参考图只用于脸部特征）。 */
+  extraInstruction?: string;
   settings?: ImageGenerationSettings;
   signal?: AbortSignal;
 }): Promise<ImageGenerationResult | null> {
@@ -990,6 +992,7 @@ export async function generateImageFromConfiguredApi(params: {
       anchorsPrompt ? `【角色特定锚点】${anchorsPrompt}` : "",
       userPrompt,
       referenceInputs.length > 1 ? `【参考图说明】上传的是分格参考板，共 ${referenceInputs.length} 格；请按每格下方标签分别还原人物或物件，不要把不同格的身份混合。` : "",
+      params.extraInstruction?.trim() || "",
     ].filter(Boolean).join("\n\n"),
     openaiSettings.extraPrompt,
   );

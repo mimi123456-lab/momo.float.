@@ -2070,6 +2070,20 @@ export async function buildChatPromptMessages(
         if (offlineStyle) {
             llmMessages.push({ role: "system", content: `## 线下文风要求\n${offlineStyle}` });
         }
+        // 节奏控制：默认慢节奏。模型很容易在一轮里把「吃饭→吃完→出门」全部写完，
+        // 导致没有中间互动；这里强制一轮只走一小步，时间推进交给 user 的动作触发。
+        llmMessages.push({
+            role: "system",
+            content: [
+                "## 叙事节奏（线下，强制）",
+                "- 一轮只推进一小步：写当前这一刻正在发生的一个动作、一句话、一个反应，不要在同一轮里跨过多个阶段。",
+                "- 禁止在同一轮内做时间跳跃：不要出现「吃完后」「过了一会儿」「后来」「等到……时」把场景直接推到下一个阶段。",
+                "- 举例：正在吃饭，这一轮只写吃饭过程中的动作、对白、眼神、气味和距离；不要写完吃饭又写收拾、出门、回家。",
+                "- 只有当 user 的动作或话语明确要求推进时（比如 user 起身、说要走），才允许把场景往前推。",
+                "- 每轮结尾要停在「当下」，留一个可被回应的动作或话语，让 user 有接话的位置。",
+                "- 宁可少写事件，把当下的感官细节写足；不要用事件数量来撑长度。",
+            ].join("\n"),
+        });
         // 手动场景：地点/穿着/氛围这些事实由用户校准，模型不要自己漂。
         const storyScene = session.isGroup ? "" : buildStoryScenePrompt(session.id);
         if (storyScene) {

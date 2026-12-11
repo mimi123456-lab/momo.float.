@@ -1137,6 +1137,10 @@ export function MascotFloat() {
           -webkit-touch-callout: none;
           touch-action: none;
           will-change: transform;
+          /* 防御：主题 CSS 里的通用 img / 按钮规则不能把悬浮球藏掉 */
+          display: block !important;
+          visibility: visible !important;
+          opacity: 1 !important;
         }
         .mascot-flight-img {
           position: absolute;
@@ -1162,6 +1166,12 @@ export function MascotFloat() {
           object-fit: contain;
           filter: drop-shadow(0 2px 8px rgba(0,0,0,0.3));
           animation: mascot-idle 3s ease-in-out infinite;
+          /* 防御：主题 CSS 的 img 通用规则（限宽 / 隐藏 / 透明度）不能影响悬浮球 */
+          display: block !important;
+          visibility: visible !important;
+          opacity: 1 !important;
+          max-width: none !important;
+          max-height: none !important;
         }
         @keyframes mascot-idle {
           0%, 100% { transform: translateY(0); }
