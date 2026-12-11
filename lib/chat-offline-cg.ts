@@ -3,7 +3,6 @@
 // 结果以 mediaRef 挂在对应 turn 上，只用于展示，不进入提示词。
 
 import { generateImageFromConfiguredApi } from "./image-generation-service";
-import { loadImageGenerationSettings } from "./settings-storage";
 import { loadChatOfflineTurns, updateChatOfflineTurn } from "./chat-offline-storage";
 import {
     buildAutoCgDescriptionFromText,
@@ -58,7 +57,9 @@ async function tryGenerate(description: string, params: CgParams): Promise<{ med
  * 全部失败则这一轮不出图，不影响正文。
  */
 export async function generateChatOfflineCg(params: CgParams): Promise<string | null> {
-    if (!loadImageGenerationSettings().enabled) return null;
+    // 不要在这里查全局 enabled：生图方案可能走「角色 > APP > 全局」绑定，
+    // 全局关着但角色绑定方案开着时，线上能出图、线下会被这道前置检查误杀。
+    // enabled 的统一判断交给 generateImageFromConfiguredApi（它会先套用绑定再判断）。
 
     const turns = loadChatOfflineTurns(params.sessionId);
     const currentIndex = turns.findIndex((turn) => turn.id === params.turnId);
@@ -116,7 +117,12 @@ export async function generateChatOfflineCg(params: CgParams): Promise<string | 
         }
     }
 
-    if (!mediaRef) return null;
+    if (!mediaRef) {
+        // 三次都失败要把真实原因抛出去：之前是静默 return null，
+        // 界面什么都不显示，排查时根本分不清是"没开"还是"报错"。
+        if (lastError) throw (lastError instanceof Error ? lastError : new Error(String(lastError)));
+        return null;
+    }
 
     updateChatOfflineTurn(params.sessionId, params.turnId, {
         imageRef: mediaRef,

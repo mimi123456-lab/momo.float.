@@ -5001,13 +5001,18 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                         turnId: saved.id,
                         userContent: currentText,
                         assistantContent,
-                        signal: offlineRun.controller.signal,
+                        // 不传本轮 signal：发下一条消息会 abort 上一轮 run，
+                        // 不能把还在生成的图一起砍掉（线上曾因此必须点两次才出图）。
                     }).then((mediaRef) => {
                         if (!mediaRef) return;
                         setOfflineTurns(prev => prev.map(turn => (
                             turn.id === saved.id ? { ...turn, imageRef: mediaRef } : turn
                         )));
-                    }).catch(() => undefined);
+                    }).catch((error) => {
+                        const reason = error?.message || String(error);
+                        console.error("[offline-cg] 生成失败", error);
+                        showChatToast(`线下CG未生成：${reason}`.slice(0, 140), 4000);
+                    });
                 }
             } catch (error: any) {
                 if (!isCurrentOfflineRun() || isAbortLikeError(error)) return;
