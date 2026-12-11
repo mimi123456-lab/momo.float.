@@ -17,6 +17,7 @@ import {
     loadChatAppSettings,
     getMaxToolRounds,
     loadChatSessions,
+    loadChatMessages,
     saveChatSessions,
     getLatestCharacterStateValues,
     normalizeVisionImagePromptLimit,
@@ -285,6 +286,17 @@ async function resolveVisionImageRefForApi(imageRef: string, maxSide: number = L
         return staticDataUrl ? { url: staticDataUrl } : { drop: true };
     }
 
+    // 远程 http(s) 图片：Gemini 原生协议只接受 inline base64，
+    // 直接给 URL 会被 geminiContentFromParts 丢成 "[image omitted]" 占位文字。
+    // 这里统一抓下来压成 data URL，兼容所有通道；抓取失败再保留原 URL 交给 OpenAI 兼容通道。
+    if (/^https?:\/\//i.test(imageRef)) {
+        const blob = await fetchRemoteImageBlob(imageRef);
+        if (blob) {
+            const dataUrl = await readCompressedImageDataUrl(blob, maxSide);
+            if (dataUrl.startsWith("data:image/")) return { url: dataUrl };
+        }
+    }
+
     return { url: imageRef };
 }
 
@@ -295,7 +307,10 @@ export async function prepareVisionPromptImageMessage(msg: ChatMessage): Promise
         if (!stickerUrl) return;
         const result = await resolveVisionImageRefForApi(stickerUrl);
         if ("url" in result) {
-            msg.mediaData = { ...(msg.mediaData ?? {}), stickerUrl: result.url };
+            msg.mediaData = {
+                ...(msg.mediaData ?? {}),
+                stickerUrl: isModelFriendlyVisionRef(result.url) ? result.url : undefined,
+            };
         } else if ("drop" in result) {
             msg.mediaData = { ...(msg.mediaData ?? {}), stickerUrl: undefined };
         }
@@ -307,10 +322,16 @@ export async function prepareVisionPromptImageMessage(msg: ChatMessage): Promise
     const maxSide = msg.role === "user" ? VISION_USER_IMAGE_MAX_SIDE : LLM_IMAGE_MAX_SIDE;
     const result = await resolveVisionImageRefForApi(msg.mediaUrl, maxSide);
     if ("url" in result) {
-        msg.mediaUrl = result.url;
+        msg.mediaUrl = isModelFriendlyVisionRef(result.url) ? result.url : undefined;
     } else if ("drop" in result) {
         msg.mediaUrl = undefined;
     }
+}
+
+function isModelFriendlyVisionRef(ref: string): boolean {
+    if (/^https?:\/\//i.test(ref)) return true;
+    // HEIC/TIFF 这类浏览器解不了、模型也不认的格式，宁可不发也别把整条请求拖挂。
+    return /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(ref);
 }
 
 function isVisionPromptImageMessage(msg: ChatMessage): boolean {
@@ -2360,9 +2381,19 @@ export async function buildChatPromptMessages(
                 }
                 return undefined;
             };
-            const attachable = promptHistory
+            let attachable = promptHistory
                 .filter(message => message.role === "user" && Boolean(resolveVisionUrl(message)))
                 .slice(-visionLimit);
+            if (attachable.length === 0) {
+                // 短期记忆摘要/预算裁剪可能把图片消息整条换掉了；直接回原始会话记录捞，
+                // 保证「用户刚发的图」不会因为记忆整理而消失。
+                const stored = loadChatMessages(session.id)
+                    .filter(message => message.role === "user" && Boolean(resolveVisionUrl(message)))
+                    .slice(-visionLimit)
+                    .map(message => ({ ...message }));
+                await Promise.all(stored.map(message => prepareVisionPromptImageMessage(message)));
+                attachable = stored.filter(message => Boolean(resolveVisionUrl(message)));
+            }
             for (const message of attachable) {
                 const url = resolveVisionUrl(message);
                 if (!url) continue;
