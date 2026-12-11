@@ -7485,36 +7485,39 @@
 
 /* ============================================================
    线下模式译文定位修复
-   主题把 .chat-bilingual-section-translation 做成绝对定位的「字幕」，
-   基准是气泡下沿（top: calc(100% - 行高/2)）。线下模式用的是列表式
-   .chat-offline-entry，父级 .chat-offline-turn 又有 overflow:hidden，
-   译文于是被推到整块最底部甚至被裁掉，看起来「翻译跑到最下面」。
-   这里把线下的译文改回正常文档流，紧跟原文显示。
+   主题把译文绝对定位到气泡下沿。线下模式改回正常文档流，
+   并通过 flex 排序让展开的中文译文显示在原文上方。
    ============================================================ */
-.chat-room-wrapper.jasmine-float .chat-offline-entry .chat-bilingual-section-translation {
+.chat-room-wrapper.jasmine-float .chat-offline-entry .chat-bilingual-block {
   position: static;
-  inset: auto;
-  width: auto;
+}
+
+.chat-room-wrapper.jasmine-float .chat-offline-entry .chat-bilingual-section-translation {
+  position: static !important;
+  inset: auto !important;
+  order: -2;
+  width: auto !important;
   max-width: 100% !important;
-  margin: 6px 0 0;
+  margin: 0 0 6px !important;
   padding: 0;
   background: none !important;
   border: 0;
   border-radius: 0;
   box-shadow: none;
   font: inherit !important;
-  color: inherit !important;
+  color: var(--c-icon) !important;
   -webkit-text-fill-color: currentColor;
-  -webkit-text-stroke: 0;
+  -webkit-text-stroke: 0 !important;
   text-shadow: none !important;
-  text-align: inherit;
+  text-align: inherit !important;
   opacity: 1 !important;
   white-space: normal;
 }
 
 .chat-room-wrapper.jasmine-float .chat-offline-entry .chat-bilingual-divider {
   display: block;
-  margin: 5px 0 3px;
+  order: -1;
+  margin: 0 0 6px;
   opacity: 0.3;
 }
 
