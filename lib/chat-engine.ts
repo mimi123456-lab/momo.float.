@@ -2344,6 +2344,39 @@ export async function buildChatPromptMessages(
             content: "本次自定义 APP AI 任务只输出严格 JSON。不要输出 Markdown 代码块、解释文字或聊天富媒体指令。",
         });
     }
+    // 视觉兜底：历史拼装、预算裁剪、双路径分支任何一层把图片弄丢时，
+    // 最近 N 张用户图片仍要作为真正的 image part 送到模型；
+    // 否则角色只看到 [照片:...] 的文字占位，表现就是「开了识图还是看不到」。
+    if (config.enableImageRecognition === true) {
+        const hasImagePart = llmMessages.some(message => Array.isArray(message.content)
+            && message.content.some(part => part.type === "image_url"));
+        const visionLimit = resolveVisionImagePromptLimit(session);
+        if (!hasImagePart && visionLimit > 0) {
+            const resolveVisionUrl = (message: ChatMessage): string | undefined => {
+                if (message.mediaData?.fileType === "video") return message.mediaData?.videoContactSheetDataUrl;
+                if (message.mediaType === "image"
+                    || (message.mediaType === "media_file" && message.mediaData?.fileType === "image")) {
+                    return message.mediaUrl;
+                }
+                return undefined;
+            };
+            const attachable = promptHistory
+                .filter(message => message.role === "user" && Boolean(resolveVisionUrl(message)))
+                .slice(-visionLimit);
+            for (const message of attachable) {
+                const url = resolveVisionUrl(message);
+                if (!url) continue;
+                llmMessages.push({
+                    role: "user",
+                    content: [
+                        { type: "text", text: `（附图：${userIdentity?.name || "用户"}刚发来的图片，请结合画面内容回应）` },
+                        { type: "image_url", image_url: { url, detail: "high" } },
+                    ],
+                });
+            }
+        }
+    }
+
     appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled };
