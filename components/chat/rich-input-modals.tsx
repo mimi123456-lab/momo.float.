@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { readCompressedImageDataUrl } from "@/lib/chat-engine";
 import { buildVideoContactSheet } from "@/lib/video-keyframe-analysis";
 import { CallSttWarningDialog, hideCallSttWarningPermanently, isCallSttWarningHidden } from "./call-stt-warning-dialog";
 import { isAndroidBrowser } from "./voice-input-platform";
@@ -15,16 +16,21 @@ interface PhotoInputModalProps {
 export function PhotoInputModal({ onSend, onClose }: PhotoInputModalProps) {
     const [desc, setDesc] = useState("");
     const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
+    const [formatWarning, setFormatWarning] = useState("");
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    // 相册原图常见两个坑：iPhone 的 HEIC 模型解不开，安卓 4000px 原图 base64 太大
+    // 会被中转/接口直接截断。选中时统一转成 JPEG 压缩图，模型才真的"看得见"。
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
+        e.target.value = "";
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-            setImageDataUrl(reader.result as string);
-        };
-        reader.readAsDataURL(file);
+        setFormatWarning("");
+        const normalized = await readCompressedImageDataUrl(file, 1600);
+        setImageDataUrl(normalized);
+        if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(normalized)) {
+            setFormatWarning("这张图浏览器解不开（常见于 iPhone 的 HEIC/RAW），模型很可能看不清，建议截图后再发。");
+        }
     };
 
     const canSend = !!imageDataUrl;
@@ -65,6 +71,9 @@ export function PhotoInputModal({ onSend, onClose }: PhotoInputModalProps) {
                         onChange={handleFileChange}
                     />
                 </div>
+                {formatWarning && (
+                    <div className="ts-12 text-[var(--c-warning,#e6a23c)] leading-snug">{formatWarning}</div>
+                )}
                 <div className="flex gap-3 w-full">
                     <button
                         onClick={onClose}
