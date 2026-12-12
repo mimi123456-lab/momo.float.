@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { Camera, LoaderCircle, Sparkles, Wand2, X } from "lucide-react";
 import { generateChatCompletion, flattenCompletionResult } from "@/lib/chat-engine";
 import { appendChatOfflineTurn } from "@/lib/chat-offline-storage";
+import { recordStorySyncEvent } from "@/lib/story-chat-sync";
 import { loadChatMessages, pushChatMessage, updateChatMessage, type ChatMessage, type ChatSession } from "@/lib/chat-storage";
 import { generatedImageFilename, generateImageFromConfiguredApi } from "@/lib/image-generation-service";
 import { buildStoryPhotoContext, buildStoryPhotoPrompt, storyPhotoCaption, type StoryPhotoKind } from "@/lib/story-photo";
@@ -147,6 +148,9 @@ export function StoryPhotoDialog({ session, characterId, characterName, onClose,
                 summary: `拍照：${description.slice(0, 120)}`,
                 summaryTag: "summary",
             });
+            if (characterId) {
+                recordStorySyncEvent(characterId, "assistant", `拍照：${description}`);
+            }
             onGenerated();
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));

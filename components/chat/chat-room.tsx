@@ -53,6 +53,7 @@ import { loadBindingConfig, loadPresets, loadRegexes, resolveBinding, USER_IDENT
 import { resolveChatAccountUserIdentity } from "@/lib/chat-scope-storage";
 import { generateGroupChatCompletion, generateGroupOfflineChatCompletion, parseGroupChatResponse, buildEditableGroupRoundText } from "@/lib/group-chat-engine";
 import { appendChatOfflineTurn, clearChatOfflineTurns, deleteChatOfflineTurn, deleteChatOfflineTurnsFrom, extractThinkingTag, loadChatOfflineTurns, parseOfflineResponse, preserveChatOfflineSummaries, saveChatOfflineTurns, updateChatOfflineTurn, type ChatOfflineTurn } from "@/lib/chat-offline-storage";
+import { recordStorySyncEvent } from "@/lib/story-chat-sync";
 import { applyDisplayRegex, applyEditRegex } from "@/lib/llm-prompt-assembler";
 import { scheduleFollowUp, cancelFollowUp, cancelBackgroundGeneration, isBackgroundReplyGenerating } from "@/lib/follow-up-service";
 import { useKeyboardDismissAutoSend } from "@/components/chat/use-keyboard-dismiss-auto-send";
@@ -4976,6 +4977,12 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                     thinkingTag: result.thinkingTag,
                 });
                 setOfflineTurns(prev => [...prev, saved]);
+                // 写入剧情同步层：线上聊天（和剧情 App）下一句就能通过 buildStorySyncPrompt
+                // 知道这段线下刚发生了什么，不用等记忆总结，也不怕线下轮次被清空。
+                if (!session.isGroup && session.contactId) {
+                    recordStorySyncEvent(session.contactId, "user", currentText);
+                    recordStorySyncEvent(session.contactId, "assistant", assistantContent);
+                }
             } catch (error: any) {
                 if (!isCurrentOfflineRun() || isAbortLikeError(error)) return;
                 offlineTextInputRef.current?.setText(currentText);
