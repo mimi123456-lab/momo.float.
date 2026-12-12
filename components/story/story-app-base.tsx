@@ -2037,7 +2037,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
     setFloatingRichKind(null);
     setFloatingPlusOpen(false);
     // 剧情里直接上传照片（线下发图）：把照片作为 user 消息插进剧情，让她立刻看到画面并互动。
-    if (mediaType === "image" && mediaUrl && !independentFloatingShell) {
+    // 独立剧情（独立小手机/线下模式）也支持：照片同样进入当前剧情会话，不发线上聊天。
+    if (mediaType === "image" && mediaUrl) {
       setFloatingChatGenerating(true);
       try {
         const label = typeof mediaData?.label === "string" && mediaData.label ? mediaData.label : "";
@@ -2045,14 +2046,16 @@ export function StoryApp({ onClose }: StoryAppProps) {
         const userMessage = pushStoryMessage({
           sessionId: storySessionId,
           role: "user",
-          rawContent: `${userName}把一张照片递给她看${caption}：` + `[图片]`,
+          rawContent: `${userName}把一张照片递给她看${caption}：[图片]`,
           renderedContent: buildStoryUserPhotoHtml(label || "用户发来一张照片", mediaUrl),
           mediaUrl,
           mediaLabel: label,
         });
         setMessages((prev) => [...prev, userMessage]);
         setStorageVersion((value) => value + 1);
-        recordStorySyncEvent(activeCharacterId, "user", `${userName}发了一张照片${caption}`);
+        if (!independentFloatingShell) {
+          recordStorySyncEvent(activeCharacterId, "user", `${userName}发了一张照片${caption}`);
+        }
         markGenerating(storySessionId, true);
         const run = createStoryGenerationRun(storySessionId);
         const runId = run.runId;
@@ -2085,7 +2088,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
         });
         if (activeSessionIdRef.current === storySessionId) setMessages(loadStoryMessages(storySessionId));
         setStorageVersion((value) => value + 1);
-        recordStorySyncEvent(activeCharacterId, "assistant", photoTrigger.text || result.rawText || result.storySummary || "");
+        if (!independentFloatingShell) {
+          recordStorySyncEvent(activeCharacterId, "assistant", photoTrigger.text || result.rawText || result.storySummary || "");
+        }
         if (photoTrigger.description) {
           void pushStoryPhotoMessage({
             sessionId: storySessionId,
@@ -2095,7 +2100,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
           }).then((photoMessage) => {
             if (!photoMessage) return;
             if (activeSessionIdRef.current === storySessionId) setMessages(loadStoryMessages(storySessionId));
-            recordStorySyncEvent(activeCharacterId, "assistant", storyPhotoMemoryText(photoTrigger.description));
+            if (!independentFloatingShell) {
+              recordStorySyncEvent(activeCharacterId, "assistant", storyPhotoMemoryText(photoTrigger.description));
+            }
           }).catch(() => undefined);
         }
       } catch (error) {
