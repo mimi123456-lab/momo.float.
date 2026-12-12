@@ -82,7 +82,7 @@ export async function buildAutoCgDescriptionFromText(params: {
 /** 判断一次生图失败是否像「内容审核拦截」，用于决定要不要走改写重试。 */
 export function looksLikeContentPolicyError(error: unknown): boolean {
     const message = error instanceof Error ? `${error.name} ${error.message}` : String(error || "");
-    return /(policy|safety|content[_\s-]?filter|nsfw|sexual|explicit|inappropriate|violat|blocked|censor|审核|违规|敏感|内容不|拒绝|无法生成)/i.test(message);
+    return /(policy|safety|content[_\s-]?filter|nsfw|sexual|explicit|inappropriate|violat|blocked|censor|审核|违规|敏感|内容不|判断失败|判定失败|内容判断|拒绝|无法生成)/i.test(message);
 }
 
 // 过于直白的词 → 含蓄替代表达。只在被拦截后的重试里使用，保留场景与穿搭，不新增剧情。
