@@ -4915,8 +4915,15 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
         setSessionOfflineMode(session.id, nextOffline);
         if (!nextOffline) {
             // 退出线下：把这段线下见面写入该角色的长期记忆，线上从此「知道」发生过什么。
+            // 关键：强制把当前会话的线下轮次纳入总结池（includeOfflineSessionIds），
+            // 否则水位线卡住或当前会话被排除时，这段线下内容永远进不了长期记忆，
+            // 导致线上聊天她「不知道」线下发生了什么。
             const character = loadCharacters().find(item => item.id === session.contactId);
-            if (character) void runSummarizationPipeline(character.id, character.name).catch(() => undefined);
+            if (character) {
+                void runSummarizationPipeline(character.id, character.name, {
+                    includeOfflineSessionIds: [session.id],
+                }).catch(() => undefined);
+            }
         }
     };
 

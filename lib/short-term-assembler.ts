@@ -185,6 +185,8 @@ function* assembleNativeTimeline(
         promptTimestampOptions?: PromptTimestampOptions;
         /** 指定剧情会话：即使消息没有 storySummary 也投影原文（结束剧情写入长期记忆时使用）。 */
         ensureUnmemorizedStorySessionIds?: string[];
+        /** 指定线下聊天会话：强制投影其线下轮次（退出线下写长期记忆时使用，不受水位线/排除过滤）。 */
+        includeOfflineSessionIds?: string[];
     }
 ): Generator<void, NativeTimelineEntry[], void> {
     const entries: NativeTimelineEntry[] = [];
@@ -593,6 +595,7 @@ function* assembleNativeTimeline(
         afterTimestamp: options?.afterTimestamp,
         excludeSessionId: options?.excludeOfflineSessionId,
         chatAccountId: options?.chatAccountId,
+        includeOfflineSessionIds: options?.includeOfflineSessionIds,
     });
     for (const offlineEntry of offlineEntries) {
         entries.push({

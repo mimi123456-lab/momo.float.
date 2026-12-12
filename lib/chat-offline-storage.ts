@@ -219,9 +219,12 @@ function compactProjectionText(text: string, maxLen: number): string {
 
 export function loadChatOfflineProjectionEntries(
     characterId: string,
-    options?: { afterTimestamp?: string; excludeSessionId?: string; chatAccountId?: string | null },
+    options?: { afterTimestamp?: string; excludeSessionId?: string; chatAccountId?: string | null; includeOfflineSessionIds?: string[] },
 ): ChatOfflineProjectionEntry[] {
+    // 强制纳入的会话（退出线下写记忆时指定当前会话）：不受 excludeSessionId / afterTimestamp 过滤。
+    const includeIds = new Set(options?.includeOfflineSessionIds ?? []);
     const sessions = loadChatSessions().filter((session) => {
+        if (includeIds.has(session.id)) return true;
         if (session.id === options?.excludeSessionId) return false;
         if (
             options?.chatAccountId !== undefined
@@ -235,7 +238,8 @@ export function loadChatOfflineProjectionEntries(
     for (const session of sessions) {
         entries.push(...loadMigratedSummaryEntries(session.id));
         for (const turn of loadChatOfflineTurns(session.id)) {
-            if (options?.afterTimestamp && turn.createdAt <= options.afterTimestamp) continue;
+            // 强制纳入的会话跳过时间过滤，保证「这次线下见面」一定进总结池。
+            if (!includeIds.has(session.id) && options?.afterTimestamp && turn.createdAt <= options.afterTimestamp) continue;
             // 老数据可能没有 summary：退回正文摘要，避免历史剧情永远进不了记忆。
             const summaryText = compactProjectionText(turn.summary || turn.assistantContent, 500);
             if (!summaryText) continue;

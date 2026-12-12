@@ -67,6 +67,11 @@ export async function runSummarizationPipeline(
          * 长期记忆就一直生成不出来。
          */
         ensureUnmemorizedStorySessionIds?: string[];
+        /**
+         * 指定线下聊天会话：强制把这段线下轮次纳入总结池。
+         * 用于「退出线下模式」：即使水位线已越过这段会话、或该会话被排除，也要把它写进长期记忆。
+         */
+        includeOfflineSessionIds?: string[];
     }
 ): Promise<{ success: boolean; error?: string }> {
     const config = loadMemoryConfig();
@@ -89,6 +94,9 @@ export async function runSummarizationPipeline(
             ...(afterTimestamp ? { afterTimestamp } : {}),
             ...(options?.ensureUnmemorizedStorySessionIds?.length
                 ? { ensureUnmemorizedStorySessionIds: options.ensureUnmemorizedStorySessionIds }
+                : {}),
+            ...(options?.includeOfflineSessionIds?.length
+                ? { includeOfflineSessionIds: options.includeOfflineSessionIds }
                 : {}),
         }),
         config.shortTermAllowedSources,
