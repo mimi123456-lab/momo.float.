@@ -1259,7 +1259,8 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
                         alignItems: "center",
                         justifyContent: "center",
                         flex: "none",
-                        marginRight: 44,
+                        // 主题把按钮压到同一格：拍照=44，发图要在拍照左侧再错开一格（约 40px）。
+                        marginRight: 84,
                         position: "relative",
                         zIndex: 5,
                         opacity: isSpectator ? 0.35 : 1,

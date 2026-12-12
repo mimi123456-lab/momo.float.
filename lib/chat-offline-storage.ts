@@ -307,8 +307,13 @@ export function parseOfflineResponse(rawText: string, summaryTag: string): Parse
     const summary = extractXmlField(trimmed, [effectiveSummaryTag, "summary"]);
     let content = extractXmlField(trimmed, ["content"]);
     if (!content) {
-        // 无 <content> 标签时回退到剥掉摘要标签后的全文
-        content = stripXmlField(stripXmlField(trimmed, effectiveSummaryTag), "summary");
+        // 无 <content> 标签时回退到剥掉摘要标签后的全文。
+        // 关键：必须同时剥掉 [状态栏]...[/状态栏] 块——
+        // 否则模型只输出状态栏、没写正文时，状态栏文字会被误当成聊天正文存进去，
+        // 表现为「只有状态、生不出正文」。
+        content = stripXmlField(stripXmlField(trimmed, effectiveSummaryTag), "summary")
+            .replace(/\[状态栏\][\s\S]*?\[\/状态栏\]/g, "")
+            .trim();
     }
     return {
         rawText: trimmed,

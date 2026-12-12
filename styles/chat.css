@@ -7485,21 +7485,26 @@
 .chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="剧情拍照"] {
   margin-right: 44px !important;
 }
+/* 线下发图：在拍照按钮（44px）左侧再错开一格，避免和拍照按钮重叠 */
+.chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="线下发图"] {
+  margin-right: 84px !important;
+}
 .chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="表情"] {
   margin-right: 6px !important;
 }
 
-/* 只收敛这两个按钮的图标尺寸，不碰主题的圆形返回键 */
+/* 只收敛这些按钮的图标尺寸，不碰主题的圆形返回键 */
 .chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="剧情拍照"] > svg,
+.chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="线下发图"] > svg,
 .chat-room-wrapper.jasmine-float .chat-input-actions > button[aria-label="表情"] > svg {
   width: 20px !important;
   height: 20px !important;
   flex: none !important;
 }
 
-/* 正文右侧留出两个图标的宽度，避免文字钻到按钮下面 */
+/* 正文右侧留出三个图标的宽度，避免文字钻到按钮下面 */
 .chat-room-wrapper.jasmine-float .chat-input-textarea {
-  padding-right: 96px !important;
+  padding-right: 136px !important;
 }
 
 /* ============================================================
