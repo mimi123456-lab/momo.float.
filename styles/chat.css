@@ -7524,24 +7524,3 @@
 .chat-room-wrapper.jasmine-float .chat-offline-entry .chat-bilingual-toggle {
   align-self: flex-start;
 }
-
-/* ============================================================
-   线下模式自动 CG：附在 assistant 轮次下方的一张画面
-   ============================================================ */
-.chat-offline-entry[data-role="assistant"] .chat-offline-cg {
-  margin-top: 8px;
-  max-width: min(78%, 340px);
-  align-self: flex-start;
-  border-radius: 14px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--c-text) 6%, transparent);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
-}
-
-.chat-offline-entry[data-role="assistant"] .chat-offline-cg img {
-  display: block;
-  width: 100%;
-  height: auto;
-  object-fit: cover;
-  border-radius: 14px;
-}
