@@ -1783,6 +1783,14 @@
   line-height: 1.45;
   opacity: 0.72;
 }
+.story-photo-card--user {
+  background: color-mix(in srgb, #7ab6ff 10%, transparent);
+  border-color: color-mix(in srgb, #7ab6ff 25%, transparent);
+}
+.story-photo-card--user figcaption::before {
+  content: "我递过去的照片 · ";
+  opacity: 0.7;
+}
 
 /* 剧情拍照弹窗 */
 .story-photo-open-btn,

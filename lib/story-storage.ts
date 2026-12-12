@@ -501,6 +501,10 @@ export type StoryMessage = {
   regexSignature?: string;
   parserVersion?: number;
   createdAt: string;
+  /** user 上传的图片 dataUrl；剧情模型开识图时会把它作为 image_url 直接看到。 */
+  mediaUrl?: string;
+  /** 与 mediaUrl 配套的短标注，例如“上传了一张照片：海边日落”。 */
+  mediaLabel?: string;
 };
 
 export type StoryProjectionEntry = {

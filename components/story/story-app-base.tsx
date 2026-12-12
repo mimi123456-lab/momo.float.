@@ -58,7 +58,7 @@ import { StorySettingsPage, STORY_DEFAULT_STATUS_RENDER, STORY_DEFAULT_THEATER_R
 import { StoryPhotoDialog } from "@/components/story/story-photo-dialog";
 import { loadCharacters } from "@/lib/character-storage";
 import { recordStorySyncEvent, backfillStorySync } from "@/lib/story-chat-sync";
-import { extractStoryPhotoRequest, pushStoryPhotoMessage, storyPhotoMemoryText } from "@/lib/story-photo-trigger";
+import { extractStoryPhotoRequest, pushStoryPhotoMessage, storyPhotoMemoryText, buildStoryUserPhotoHtml } from "@/lib/story-photo-trigger";
 import { maybeRunSummarization, runSummarizationPipeline } from "@/lib/memory-summarizer";
 import { incrementEventCounter } from "@/lib/memory-storage";
 import { loadBindingConfig, loadPresets, resolveBinding, resolveUserIdentity } from "@/lib/settings-storage";
@@ -2036,6 +2036,76 @@ export function StoryApp({ onClose }: StoryAppProps) {
     const userName = userIdentity?.name || "用户";
     setFloatingRichKind(null);
     setFloatingPlusOpen(false);
+    // 剧情里直接上传照片（线下发图）：把照片作为 user 消息插进剧情，让她立刻看到画面并互动。
+    if (mediaType === "image" && mediaUrl && !independentFloatingShell) {
+      setFloatingChatGenerating(true);
+      try {
+        const label = typeof mediaData?.label === "string" && mediaData.label ? mediaData.label : "";
+        const caption = label ? `（${label}）` : "";
+        const userMessage = pushStoryMessage({
+          sessionId: storySessionId,
+          role: "user",
+          rawContent: `${userName}把一张照片递给她看${caption}：` + `[图片]`,
+          renderedContent: buildStoryUserPhotoHtml(label || "用户发来一张照片", mediaUrl),
+          mediaUrl,
+          mediaLabel: label,
+        });
+        setMessages((prev) => [...prev, userMessage]);
+        setStorageVersion((value) => value + 1);
+        recordStorySyncEvent(activeCharacterId, "user", `${userName}发了一张照片${caption}`);
+        markGenerating(storySessionId, true);
+        const run = createStoryGenerationRun(storySessionId);
+        const runId = run.runId;
+        const isCurrent = () => mountedRef.current && isStoryGenerationRunActive(storySessionId, runId);
+        const result = await generateStoryCompletion(activeCharacterId, loadStoryMessages(storySessionId), {
+          sessionFoldTags: currentSession?.foldTags,
+          sessionContextExcludedTags: currentSession?.contextExcludedTags,
+          settings: currentSession?.settings,
+          globalSettings: storyGlobalSettings,
+          floatingChatContext: currentSession?.independentStory ? "" : floatingChatContext,
+          participantIds: currentSession?.participantIds || [activeCharacterId],
+          storyMemory: {
+            independent: currentSession?.independentStory,
+            inheritRecentMemory: currentSession?.inheritRecentMemory ?? true,
+            startedAt: currentSession?.createdAt,
+          },
+          onDelta: storyGlobalSettings.streamingEnabled ? (delta) => appendStoryStreamDelta(storySessionId, delta) : undefined,
+          signal: run.controller.signal,
+        });
+        if (!isCurrent()) return;
+        const photoTrigger = extractStoryPhotoRequest(result.rawText);
+        pushStoryMessage({
+          sessionId: storySessionId,
+          role: "assistant",
+          rawContent: photoTrigger.text || result.rawText,
+          renderedContent: extractStoryPhotoRequest(result.renderedText).text,
+          storySummary: extractStoryPhotoRequest(result.storySummary || "").text,
+          regexSignature: result.regexSignature,
+          parserVersion: result.parserVersion,
+        });
+        if (activeSessionIdRef.current === storySessionId) setMessages(loadStoryMessages(storySessionId));
+        setStorageVersion((value) => value + 1);
+        recordStorySyncEvent(activeCharacterId, "assistant", photoTrigger.text || result.rawText || result.storySummary || "");
+        if (photoTrigger.description) {
+          void pushStoryPhotoMessage({
+            sessionId: storySessionId,
+            characterId: activeCharacterId,
+            description: photoTrigger.description,
+            signal: run.controller.signal,
+          }).then((photoMessage) => {
+            if (!photoMessage) return;
+            if (activeSessionIdRef.current === storySessionId) setMessages(loadStoryMessages(storySessionId));
+            recordStorySyncEvent(activeCharacterId, "assistant", storyPhotoMemoryText(photoTrigger.description));
+          }).catch(() => undefined);
+        }
+      } catch (error) {
+        if (!isAbortLikeError(error)) showVoiceNotice(error instanceof Error ? error.message : "剧情读图互动失败");
+      } finally {
+        markGenerating(storySessionId, false);
+        setFloatingChatGenerating(false);
+      }
+      return;
+    }
     if (independentFloatingShell) {
       appendFloatingStoryTrace("剧情小手机", [`${userName}${traceText}`], storySessionId, undefined, "user");
       return;
@@ -2857,9 +2927,13 @@ export function StoryApp({ onClose }: StoryAppProps) {
                           <span className="chat-plus-icon-box"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="22" /><line x1="8" y1="22" x2="16" y2="22" /></svg></span>
                           <span>语音条</span>
                         </button>
+                        <button className="chat-plus-menu-item" type="button" onClick={() => setStoryPhotoOpen(true)}>
+                          <span className="chat-plus-icon-box"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg></span>
+                          <span>拟真拍照</span>
+                        </button>
                         <button className="chat-plus-menu-item" type="button" onClick={() => openFloatingRichPanel("image")}>
                           <span className="chat-plus-icon-box"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" /></svg></span>
-                          <span>照片墙</span>
+                          <span>线下发图</span>
                         </button>
                         <button className="chat-plus-menu-item" type="button" onClick={() => openFloatingRichPanel(activeGroup ? "transfer_target" : "transfer")}>
                           <span className="chat-plus-icon-box"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="10" /><text x="12" y="16" textAnchor="middle" fontSize="12" fill="currentColor" stroke="none">¥</text></svg></span>

@@ -157,6 +157,7 @@ function toHistoryMessage(message: StoryMessage, contextExcludedTags?: string): 
     content: stripContextExcludedTags(message.rawContent, contextExcludedTags),
     status: "sent",
     createdAt: message.createdAt,
+    ...(message.mediaUrl ? { mediaUrl: message.mediaUrl } : {}),
   };
 }
 

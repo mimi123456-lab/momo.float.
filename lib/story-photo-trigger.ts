@@ -136,6 +136,16 @@ export function buildStoryPhotoHtml(description: string, dataUrl: string): strin
     ].join("");
 }
 
+/** 用户线下上传照片的卡片：界面上让剧情像“把照片递给她看”。 */
+export function buildStoryUserPhotoHtml(caption: string, dataUrl: string): string {
+    return [
+        '<figure class="story-photo-card story-photo-card--user">',
+        `<img src="${dataUrl}" alt="${escapeHtml(caption.slice(0, 80))}" loading="lazy" />`,
+        `<figcaption>${escapeHtml(caption.slice(0, 120))}</figcaption>`,
+        "</figure>",
+    ].join("");
+}
+
 /** 照片消息的短正文：会进入后续剧情提示词，让她记得照片内容。 */
 export function storyPhotoMemoryText(description: string): string {
     return `（她拍了张照片：${description}）`;
