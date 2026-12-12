@@ -418,7 +418,8 @@ async function buildGroupChatPromptMessages(
         truncatedAnnotatedHistory.map(msg => ({ ...msg })),
         resolveVisionImagePromptLimit(session),
     );
-    if (config.enableImageRecognition) {
+    // 线下模式不做识图：线上群聊里发过的照片不能被带进线下提示词。
+    if (config.enableImageRecognition && !isOfflineMode) {
         for (const msg of promptHistory) {
             await prepareVisionPromptImageMessage(msg);
         }

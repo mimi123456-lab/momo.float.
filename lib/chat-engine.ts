@@ -2017,7 +2017,9 @@ export async function buildChatPromptMessages(
         resolveVisionImagePromptLimit(session),
     );
 
-    if (config.enableImageRecognition) {
+    // 线下模式（面对面剧情）不做识图：线上会话里用户发过的照片不能被带进线下提示词，
+    // 否则角色会一直描述/强调这些不属于当前剧情的图。识图只在线上聊天生效。
+    if (config.enableImageRecognition && !isOfflineMode) {
         for (const msg of promptHistory) {
             await prepareVisionPromptImageMessage(msg);
         }
@@ -2368,7 +2370,9 @@ export async function buildChatPromptMessages(
     // 视觉兜底：历史拼装、预算裁剪、双路径分支任何一层把图片弄丢时，
     // 最近 N 张用户图片仍要作为真正的 image part 送到模型；
     // 否则角色只看到 [照片:...] 的文字占位，表现就是「开了识图还是看不到」。
-    if (config.enableImageRecognition === true) {
+    // 视觉兜底只在线上聊天执行：线下模式共用同一个 session.id，
+    // loadChatMessages 会捞到线上发的照片，绝不能塞进线下提示词。
+    if (config.enableImageRecognition === true && !isOfflineMode) {
         const hasImagePart = llmMessages.some(message => Array.isArray(message.content)
             && message.content.some(part => part.type === "image_url"));
         const visionLimit = resolveVisionImagePromptLimit(session);
