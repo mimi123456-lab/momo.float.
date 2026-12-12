@@ -15,13 +15,17 @@ export type ChatOfflineTurn = {
     summary: string;
     summaryTag: string;
     rawText?: string;
-    reasoningText?: string; // 模型思维链（reasoning/CoT）内容
-    thinkingText?: string; // 预设格式 <thinking> 标签解析出的思维链（展示优先于 reasoningText）
-    thinkingTag?: string; // 实际用于提取思维链的标签名（preset.thinking_tag 或默认 thinking）
+    reasoningText?: string;
+    thinkingText?: string;
+    thinkingTag?: string;
     /** 线下模式自动 CG：media-store 引用，仅用于展示，不进提示词 */
     imageRef?: string;
     /** 线下模式自动 CG：本轮画面描述，用于下一轮延续穿搭与动作，不进提示词 */
     imageDesc?: string;
+    /** 用户线下发图：dataUrl，写入提示词 user 消息让模型真的看到 */
+    userImageDataUrl?: string;
+    /** 用户线下发图的短标注，例如 "海边日落" */
+    userImageLabel?: string;
     createdAt: string;
 };
 

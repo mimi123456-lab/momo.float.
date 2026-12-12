@@ -1105,6 +1105,7 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     onSendText: (text: string) => boolean;
     onStopGeneration: () => void;
     onOpenStoryPhoto: () => void;
+    onOpenPhotoPicker: () => void;
 }>(function OfflineTextInputBar({
     isOfflineGenerating,
     isSpectator,
@@ -1116,6 +1117,7 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     onSendText,
     onStopGeneration,
     onOpenStoryPhoto,
+    onOpenPhotoPicker,
 }, ref) {
     const [inputText, setInputText] = useState("");
     const inputTextRef = useRef("");
@@ -1245,6 +1247,30 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z" />
                         <circle cx="12" cy="13" r="3" />
+                    </svg>
+                </button>
+                <button
+                    data-jf-action="photo-picker"
+                    onClick={onOpenPhotoPicker}
+                    disabled={isSpectator}
+                    className="ui-bare-btn text-[var(--c-text)]"
+                    style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flex: "none",
+                        marginRight: 44,
+                        position: "relative",
+                        zIndex: 5,
+                        opacity: isSpectator ? 0.35 : 1,
+                    }}
+                    aria-label="线下发图"
+                    title="发照片给她看（线下模式下会直接进入剧情互动）"
+                >
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                        <circle cx="8.5" cy="8.5" r="1.5" />
+                        <polyline points="21 15 16 10 5 21" />
                     </svg>
                 </button>
                 <button
@@ -4678,8 +4704,8 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
 
     const formatOfflineTurnXml = useCallback((turn: ChatOfflineTurn): string => formatOfflineTurnXmlShared(turn), []);
 
-    const buildOfflinePromptHistory = (turns: ChatOfflineTurn[], pendingUserContent: string): ChatMessage[] =>
-        buildOfflinePromptHistoryShared(session, turns, pendingUserContent);
+    const buildOfflinePromptHistory = (turns: ChatOfflineTurn[], pendingUserContent: string, pendingUserImage?: { dataUrl: string; label?: string }): ChatMessage[] =>
+        buildOfflinePromptHistoryShared(session, turns, pendingUserContent, pendingUserImage);
     const getOfflineCopyText = (turn: ChatOfflineTurn, role: OfflineActionTarget["role"]): string => {
         if (role === "user") return turn.userContent;
         return formatOfflineTurnXml(turn);
@@ -4911,21 +4937,24 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
         setTheaterMode(false);
     };
 
-    const handleOfflineSend = (inputText: string): boolean => {
+    const handleOfflineSend = (inputText: string, opts?: { userImage?: { dataUrl: string; label?: string } }): boolean => {
         if (isOfflineGenerating) {
             showChatToast("线下回复生成中");
             return false;
         }
         const currentText = inputText.trim();
-        if (!currentText && !(session.isGroup && session.isSpectator)) return false;
+        const userImage = opts?.userImage;
+        if (!currentText && !userImage && !(session.isGroup && session.isSpectator)) return false;
 
         cancelFollowUp(session.id);
         setShowPlusMenu(false);
         setShowEmojiPanel(false);
         setShowStickerPanel(false);
         setRichModal(null);
-        setPendingOfflineUserText(currentText);
-        offlineGenerationInputRef.current = currentText;
+        // 没文本只发图时，给模型一句明确语义，避免空 userContent 被判失败。
+        const finalText = currentText || (userImage ? `（递过去一张照片）` : "");
+        setPendingOfflineUserText(finalText);
+        offlineGenerationInputRef.current = finalText;
         setIsOfflineGenerating(true);
         offlineStreamAccumRef.current = "";
         setOfflineStreamPreview(null);
@@ -4935,7 +4964,7 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
 
         void (async () => {
             try {
-                const history = buildOfflinePromptHistory(offlineTurns, currentText);
+                const history = buildOfflinePromptHistory(offlineTurns, finalText, userImage);
                 const onOfflineDelta = (delta: string) => {
                     if (!isCurrentOfflineRun()) return;
                     offlineStreamAccumRef.current += delta;
@@ -4948,7 +4977,7 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                         const previewRaw = stripLiteralTexts(offlineStreamAccumRef.current, streamPreviewTagConfig.stripTexts);
                         const parsed = parseOfflineResponse(previewRaw, streamPreviewTagConfig.summaryTag);
                         // 流式碎片阶段 XML 标签可能未闭合：content 提取不到时，剥掉开标签残片直接显示原文；
-                        // 思维链/自定义摘要标签按当前预设整块隐藏，避免生成过程中闪现（与引擎最终清洗同源）
+                        // 思维链/自定义摘要按当前预设整块隐藏，避免生成过程中闪现（与引擎最终清洗同源）
                         const previewContent = (parsed.content
                             ? stripXmlTagBlocks(parsed.content, [streamPreviewTagConfig.summaryTag, ...streamPreviewTagConfig.offlineThinking])
                             : stripXmlTagBlocks(previewRaw, [streamPreviewTagConfig.summaryTag, ...streamPreviewTagConfig.offlineThinking])
@@ -4967,7 +4996,7 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                 if (!result.summary.trim()) showChatToast(`未提取到 <${result.summaryTag}> 摘要`);
                 const saved = appendChatOfflineTurn({
                     sessionId: session.id,
-                    userContent: currentText,
+                    userContent: finalText,
                     assistantContent,
                     summary: result.summary.trim(),
                     summaryTag: result.summaryTag,
@@ -4975,17 +5004,18 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                     reasoningText: result.reasoning,
                     thinkingText: result.thinking,
                     thinkingTag: result.thinkingTag,
+                    ...(userImage ? { userImageDataUrl: userImage.dataUrl, userImageLabel: userImage.label || "" } : {}),
                 });
                 setOfflineTurns(prev => [...prev, saved]);
                 // 写入剧情同步层：线上聊天（和剧情 App）下一句就能通过 buildStorySyncPrompt
                 // 知道这段线下刚发生了什么，不用等记忆总结，也不怕线下轮次被清空。
                 if (!session.isGroup && session.contactId) {
-                    recordStorySyncEvent(session.contactId, "user", currentText, "chat_offline");
+                    recordStorySyncEvent(session.contactId, "user", finalText, "chat_offline");
                     recordStorySyncEvent(session.contactId, "assistant", assistantContent, "chat_offline");
                 }
             } catch (error: any) {
                 if (!isCurrentOfflineRun() || isAbortLikeError(error)) return;
-                offlineTextInputRef.current?.setText(currentText);
+                offlineTextInputRef.current?.setText(finalText);
                 showChatToast(`线下生成失败: ${error?.message || String(error)}`, 3000);
             } finally {
                 if (!finishOfflineGenerationRun(session.id, offlineRunId)) return;
@@ -6297,7 +6327,7 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                             <Fragment key={turn.id}>
                             {showTime && <div className="chat-offline-time">{formatChatUiTime(turn.createdAt)}</div>}
                             <div className="chat-offline-turn">
-                                <div className="chat-offline-entry" data-role="user" style={offlineDisplay.userContent.trim() ? undefined : { display: "none" }}>
+                                <div className="chat-offline-entry" data-role="user" style={offlineDisplay.userContent.trim() || turn.userImageDataUrl ? undefined : { display: "none" }}>
                                     {/* 头像占位：默认 display:none（见 chat.css），供自定义 CSS 显示 */}
                                     <div className="chat-offline-avatar" aria-hidden="true">
                                         {effectiveUserAvatar ? <img src={effectiveUserAvatar} alt="" /> : <User size={18} color="var(--c-text)" />}
@@ -6320,6 +6350,12 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                                         {...(activeOfflineTarget?.turnId === turn.id && activeOfflineTarget.role === "user" ? { "data-active": "" } : {})}
                                     >
                                         {activeOfflineTarget?.turnId === turn.id && activeOfflineTarget.role === "user" && renderOfflineContextMenu(turn, "user")}
+                                        {turn.userImageDataUrl ? (
+                                            <figure className="chat-offline-user-photo">
+                                                <img src={turn.userImageDataUrl} alt={turn.userImageLabel || "用户发来的照片"} loading="lazy" />
+                                                {turn.userImageLabel ? <figcaption>{turn.userImageLabel}</figcaption> : null}
+                                            </figure>
+                                        ) : null}
                                         <BilingualTextBlock
                                             text={offlineDisplay.userContent}
                                             mode="markdown"
@@ -7108,6 +7144,7 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                     onSendText={handleOfflineSend}
                     onStopGeneration={clearOfflineGeneration}
                     onOpenStoryPhoto={() => { if (!session.isGroup) setShowStoryPhoto(true); }}
+                    onOpenPhotoPicker={() => { setShowPlusMenu(false); setShowEmojiPanel(false); setShowStickerPanel(false); setRichModal("photo"); }}
                 />
             ) : (
             <ChatTextInputBar
@@ -7300,7 +7337,15 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
             )}
             {richModal === "photo" && (
                 <PhotoInputModal
-                    onSend={(desc, imageDataUrl) => { setRichModal(null); sendRichMessage("image", { label: desc }, "", imageDataUrl); }}
+                    onSend={(desc, imageDataUrl) => {
+                        setRichModal(null);
+                        // 线下模式：照片直接插入当前线下轮次，作为 user 消息让她真的看到画面。
+                        if (offlineMode && imageDataUrl) {
+                            handleOfflineSend("", { userImage: { dataUrl: imageDataUrl, label: desc || "" } });
+                            return;
+                        }
+                        sendRichMessage("image", { label: desc }, "", imageDataUrl);
+                    }}
                     onClose={() => setRichModal(null)}
                 />
             )}

@@ -31,13 +31,14 @@ export function buildOfflinePromptHistory(
     session: ChatSession,
     turns: ChatOfflineTurn[],
     pendingUserContent: string,
+    pendingUserImage?: { dataUrl: string; label?: string },
 ): ChatMessage[] {
     const history: ChatMessage[] = [];
     for (const turn of turns) {
         const assistantAt = turn.createdAt;
         const userAtMs = new Date(turn.createdAt).getTime() - 1;
         const userAt = Number.isFinite(userAtMs) ? new Date(userAtMs).toISOString() : turn.createdAt;
-        if (turn.userContent.trim()) {
+        if (turn.userContent.trim() || turn.userImageDataUrl) {
             history.push({
                 id: `${turn.id}_user`,
                 sessionId: session.id,
@@ -45,6 +46,7 @@ export function buildOfflinePromptHistory(
                 content: turn.userContent,
                 status: "sent",
                 createdAt: userAt,
+                ...(turn.userImageDataUrl ? { mediaUrl: turn.userImageDataUrl } : {}),
             });
         }
         history.push({
@@ -57,7 +59,7 @@ export function buildOfflinePromptHistory(
             ...(session.isGroup ? { senderName: session.groupName || "群聊线下" } : {}),
         });
     }
-    if (pendingUserContent.trim()) {
+    if (pendingUserContent.trim() || pendingUserImage?.dataUrl) {
         history.push({
             id: `offline_pending_${Date.now()}`,
             sessionId: session.id,
@@ -65,6 +67,7 @@ export function buildOfflinePromptHistory(
             content: pendingUserContent.trim(),
             status: "sent",
             createdAt: new Date().toISOString(),
+            ...(pendingUserImage?.dataUrl ? { mediaUrl: pendingUserImage.dataUrl } : {}),
         });
     }
     return history;
