@@ -10,11 +10,13 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 
 export type StorySyncRole = "user" | "assistant";
+export type StorySyncSource = "story" | "chat_offline";
 
 export type StorySyncEvent = {
     role: StorySyncRole;
     text: string;
     at: string;
+    source?: StorySyncSource;
 };
 
 const STORAGE_KEY = "ai_phone_story_chat_sync_v1";
@@ -40,6 +42,7 @@ function loadAll(): Record<string, StorySyncEvent[]> {
                 role: item.role === "user" ? "user" : "assistant",
                 text: item.text,
                 at: item.at,
+                source: item.source === "chat_offline" ? "chat_offline" : "story",
             }));
         }
         return result;
@@ -71,14 +74,14 @@ export function cleanStorySyncText(input: string): string {
 }
 
 /** 记录一条剧情事件（剧情 App 每次生成后调用）。 */
-export function recordStorySyncEvent(characterId: string, role: StorySyncRole, content: string): void {
+export function recordStorySyncEvent(characterId: string, role: StorySyncRole, content: string, source: StorySyncSource = "story"): void {
     const text = cleanStorySyncText(content);
     if (!characterId || text.length < 2) return;
     const all = loadAll();
     const events = all[characterId] ?? [];
     const last = events[events.length - 1];
-    if (last && last.text === text && last.role === role) return;
-    events.push({ role, text, at: new Date().toISOString() });
+    if (last && last.text === text && last.role === role && last.source === source) return;
+    events.push({ role, text, at: new Date().toISOString(), source });
     all[characterId] = events.slice(-MAX_EVENTS);
     saveAll(all);
 }
@@ -132,8 +135,10 @@ function formatTime(iso: string): string {
  * 聊天室提示词用：最近剧情事件。
  * 从最新往前取，总长度控制在 MAX_PROMPT_CHARS，再按时间顺序输出。
  */
-export function buildStorySyncPrompt(characterId: string): string {
-    const events = loadAll()[characterId] ?? [];
+export function buildStorySyncPrompt(characterId: string, opts?: { excludeSource?: StorySyncSource }): string {
+    const excludeSource = opts?.excludeSource;
+    let events = loadAll()[characterId] ?? [];
+    if (excludeSource) events = events.filter(event => event.source !== excludeSource);
     if (events.length === 0) return "";
     const picked: StorySyncEvent[] = [];
     let total = 0;

@@ -4980,8 +4980,8 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                 // 写入剧情同步层：线上聊天（和剧情 App）下一句就能通过 buildStorySyncPrompt
                 // 知道这段线下刚发生了什么，不用等记忆总结，也不怕线下轮次被清空。
                 if (!session.isGroup && session.contactId) {
-                    recordStorySyncEvent(session.contactId, "user", currentText);
-                    recordStorySyncEvent(session.contactId, "assistant", assistantContent);
+                    recordStorySyncEvent(session.contactId, "user", currentText, "chat_offline");
+                    recordStorySyncEvent(session.contactId, "assistant", assistantContent, "chat_offline");
                 }
             } catch (error: any) {
                 if (!isCurrentOfflineRun() || isAbortLikeError(error)) return;

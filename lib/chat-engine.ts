@@ -101,6 +101,7 @@ import {
 import { parseOfflineResponse, extractThinkingTag, buildOfflineStoryDigest, type ParsedOfflineResponse } from "./chat-offline-storage";
 import { buildStoryProgressPrompt, buildStoryScenePrompt } from "./chat-story-progress";
 import { buildStorySyncPrompt } from "./story-chat-sync";
+import { getSessionOfflineEnteredAt } from "./chat-offline-mode";
 import { buildVoiceTonePrompt } from "./voice-tone-profile";
 import { throwIfAborted } from "./abort-utils";
 import { armShortcutContinuation, SHORTCUT_VISION_OFF_NOTE, type ShortcutContinuationHandle, type ShortcutContinuationStyle } from "./shortcut-continuation-client";
@@ -2001,8 +2002,21 @@ export async function buildChatPromptMessages(
         excludeChatSessionId: isOfflineMode ? undefined : session.id,
         promptTimestampOptions,
     });
+    // 线下模式：线上聊天记录只带到「进入线下那一刻」为止。
+    // 线下期间线上发的消息（提醒/兜底）不能进线下剧情，否则角色会接线上记忆、
+    // 分不清哪个是当下正在发生的事；进入线下前聊过的线上内容仍保留。
+    const offlineEnteredAt = isOfflineMode ? getSessionOfflineEnteredAt(session.id) : 0;
+    const scopedTimeline = isOfflineMode && offlineEnteredAt > 0
+        ? timeline.filter(entry => {
+            if (entry.sourceApp !== "chat") return true;
+            if (entry.sourceDetail !== "direct" && entry.sourceDetail !== "system") return true;
+            if (entry.sessionId !== session.id) return true;
+            const ts = new Date(entry.timestamp).getTime();
+            return !(Number.isFinite(ts) && ts >= offlineEnteredAt);
+        })
+        : timeline;
     const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(character.id, resolvedAppId, {
-        timeline,
+        timeline: scopedTimeline,
         history: historyForPrompt,
         includeDirectChatEntries: isOfflineMode,
         includeNativeToolHistory: usesNativeActions,
@@ -2130,8 +2144,10 @@ export async function buildChatPromptMessages(
         if (storyScene) {
             llmMessages.push({ role: "system", content: storyScene });
         }
-        // 剧情 App 的实时进展：线下模式也要知道剧情线刚发生了什么
-        const offlineStorySync = session.isGroup ? "" : buildStorySyncPrompt(session.contactId);
+        // 剧情 App 的实时进展：线下模式也要知道剧情线刚发生了什么。
+        // 但排除聊天室线下自己写的（source=chat_offline）——线下轮次已经在 promptHistory 里，
+        // 再读一遍会重复，还会和线上历史混在一起让模型分不清哪个是当下。
+        const offlineStorySync = session.isGroup ? "" : buildStorySyncPrompt(session.contactId, { excludeSource: "chat_offline" });
         if (offlineStorySync) {
             llmMessages.push({ role: "system", content: offlineStorySync });
         }

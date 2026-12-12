@@ -149,7 +149,7 @@ export function StoryPhotoDialog({ session, characterId, characterName, onClose,
                 summaryTag: "summary",
             });
             if (characterId) {
-                recordStorySyncEvent(characterId, "assistant", `拍照：${description}`);
+                recordStorySyncEvent(characterId, "assistant", `拍照：${description}`, "chat_offline");
             }
             onGenerated();
         } catch (err) {
