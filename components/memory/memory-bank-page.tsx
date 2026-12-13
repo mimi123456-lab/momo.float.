@@ -62,7 +62,7 @@ class MemoryDetailBoundary extends Component<{ children?: ReactNode }, { failed:
     }
 }
 
-type SummarizeRange = "auto" | "all" | number;
+type SummarizeRange = "auto" | "all" | number | "custom";
 
 const SUMMARIZE_RANGE_OPTIONS: Array<{ value: SummarizeRange; label: string; desc?: string }> = [
     { value: "auto", label: "接着上次总结", desc: "默认方式，从上次进度继续" },
@@ -72,6 +72,7 @@ const SUMMARIZE_RANGE_OPTIONS: Array<{ value: SummarizeRange; label: string; des
     { value: 14, label: "最近 14 天" },
     { value: 30, label: "最近 30 天" },
     { value: "all", label: "全部历史" },
+    { value: "custom", label: "自选日期", desc: "从指定日期开始总结" },
 ];
 
 type MemorySourceKey = keyof NonNullable<MemoryConfig["shortTermAllowedSources"]>;
@@ -218,6 +219,12 @@ export function MemoryBankPage({
     const [memoryEditor, setMemoryEditor] = useState<MemoryEditorState | null>(null);
     const [savingMemory, setSavingMemory] = useState(false);
     const [summarizeRangeOpen, setSummarizeRangeOpen] = useState(false);
+    const [customDateOpen, setCustomDateOpen] = useState(false);
+    const [customDate, setCustomDate] = useState(() => {
+        // 默认选 3 天前
+        const d = new Date(Date.now() - 3 * 86400000);
+        return d.toISOString().slice(0, 10);
+    });
     const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
     const [activeTimelineTags, setActiveTimelineTags] = useState<Set<string>>(new Set());
     const [bulkSelectMode, setBulkSelectMode] = useState(false);
@@ -408,6 +415,44 @@ export function MemoryBankPage({
         onNotice?.(removed > 0 ? `已从短期记忆中删除 ${removed} 条记录` : "所选记录已不在短期记忆中");
     }, [cancelBulkSelect, filterEvents, loadDetailData, onNotice, selectedCharId, selectedTimelineIds]);
 
+    const handleCustomDateSummarize = async () => {
+        if (!selectedCharId || summarizing) return;
+        if (!customDate) {
+            showNotice("请先选择日期");
+            return;
+        }
+        setCustomDateOpen(false);
+        setSummarizing(true);
+        try {
+            // 把所选日期当作「当天 0 点」开始总结
+            const sinceTimestamp = new Date(`${customDate}T00:00:00`).toISOString();
+            const timelineCount = loadNativeTimeline(
+                selectedCharId,
+                { afterTimestamp: sinceTimestamp },
+            ).length;
+            if (timelineCount < 4) {
+                showNotice(`${customDate} 之后事件不足 4 条`);
+                return;
+            }
+            const result = await runSummarizationPipeline(
+                selectedCharId,
+                selectedChar?.name ?? "",
+                { sinceTimestamp },
+            );
+            if (result.success) {
+                showNotice(`已总结 ${customDate} 之后的内容`);
+                loadDetailData(selectedCharId);
+                loadCharacterList();
+            } else {
+                showNotice(result.error || "总结失败");
+            }
+        } catch (error) {
+            showNotice(error instanceof Error ? error.message : "总结失败");
+        } finally {
+            setSummarizing(false);
+        }
+    };
+
     const showNotice = (msg: string) => {
         onNotice?.(msg);
     };
@@ -415,6 +460,13 @@ export function MemoryBankPage({
     const handleManualSummarize = async (range: SummarizeRange = "auto") => {
         if (!selectedCharId || summarizing) return;
         setSummarizeRangeOpen(false);
+
+        // 自选日期：先弹日期选择器，选完再总结
+        if (range === "custom") {
+            setCustomDateOpen(true);
+            return;
+        }
+
         setSummarizing(true);
         try {
             const sinceTimestamp = typeof range === "number"
@@ -1067,6 +1119,40 @@ export function MemoryBankPage({
                                                     </div>
                                                 </button>
                                             ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : null}
+
+                        {customDateOpen ? (
+                            <div className="modal-overlay modal-overlay-bottom" data-ui="modal" onClick={() => setCustomDateOpen(false)}>
+                                <div className="modal-sheet" data-ui="modal-sheet" onClick={event => event.stopPropagation()}>
+                                    <div className="modal-header" data-ui="modal-header">
+                                        <button className="modal-header-btn modal-header-btn-muted" onClick={() => setCustomDateOpen(false)}><X size={18} /></button>
+                                        <h3 className="modal-title">自选日期总结</h3>
+                                        <span style={{ width: 44 }} />
+                                    </div>
+                                    <div className="modal-body modal-body-tight" data-ui="modal-body">
+                                        <p className="menu-group-desc mx-2" style={{ marginTop: 8 }}>
+                                            从所选日期 0 点开始，总结之后的所有内容
+                                        </p>
+                                        <div className="menu-group" style={{ padding: 12 }}>
+                                            <input
+                                                type="date"
+                                                value={customDate}
+                                                max={new Date().toISOString().slice(0, 10)}
+                                                onChange={event => setCustomDate(event.target.value)}
+                                                style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border, rgba(0,0,0,0.1))", background: "var(--input-bg, transparent)", color: "var(--text, inherit)", fontSize: 16 }}
+                                            />
+                                            <button
+                                                type="button"
+                                                className="menu-item w-full text-left"
+                                                style={{ marginTop: 12, justifyContent: "center", padding: "12px 0", fontWeight: 600 }}
+                                                onClick={() => void handleCustomDateSummarize()}
+                                            >
+                                                开始总结
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
