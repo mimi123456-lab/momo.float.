@@ -1325,6 +1325,8 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
     const [offlineTurns, setOfflineTurns] = useState<ChatOfflineTurn[]>([]);
     const [offlineVisibleCount, setOfflineVisibleCount] = useState(OFFLINE_INITIAL_LOAD);
     const [pendingOfflineUserText, setPendingOfflineUserText] = useState("");
+    // 待发的线下照片：点「发图」先存起来，不触发回复；等用户下一句话一起发，她才看到并回复。
+    const [pendingOfflineUserImage, setPendingOfflineUserImage] = useState<{ dataUrl: string; label?: string } | null>(null);
     const [isOfflineGenerating, setIsOfflineGenerating] = useState(false);
     // 流式生成预览：线上（单聊/群聊）与线下各一份，生成中实时刷新，结束后清空
     const [streamPreview, setStreamPreview] = useState<null | {
@@ -4951,7 +4953,9 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
             return false;
         }
         const currentText = inputText.trim();
-        const userImage = opts?.userImage;
+        // 优先用显式传入的图，否则用之前点「发图」存下的待发图（图随这条消息一起发）。
+        const pendingImage = pendingOfflineUserImage;
+        const userImage = opts?.userImage || pendingImage;
         if (!currentText && !userImage && !(session.isGroup && session.isSpectator)) return false;
 
         cancelFollowUp(session.id);
@@ -4959,6 +4963,8 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
         setShowEmojiPanel(false);
         setShowStickerPanel(false);
         setRichModal(null);
+        // 这条消息一旦发出去，待发图片就消耗掉了，立即清空（避免下次发送又重复带上）。
+        if (pendingImage) setPendingOfflineUserImage(null);
         // 没文本只发图时，给模型一句明确语义，避免空 userContent 被判失败。
         const finalText = currentText || (userImage ? `（递过去一张照片）` : "");
         setPendingOfflineUserText(finalText);
@@ -4972,7 +4978,7 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
 
         void (async () => {
             try {
-                const history = buildOfflinePromptHistory(offlineTurns, finalText, userImage);
+                const history = buildOfflinePromptHistory(offlineTurns, finalText, userImage || undefined);
                 const onOfflineDelta = (delta: string) => {
                     if (!isCurrentOfflineRun()) return;
                     offlineStreamAccumRef.current += delta;
@@ -6462,6 +6468,28 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                             </Fragment>
                             );
                         })}
+                        {/* 待发照片：点了发图但还没打字发送时，显示缩略图，可点 × 撤回 */}
+                        {pendingOfflineUserImage && !isOfflineGenerating && (
+                            <div className="chat-offline-turn">
+                                <div className="chat-offline-entry" data-role="user">
+                                    <div className="chat-offline-avatar" aria-hidden="true">
+                                        {effectiveUserAvatar ? <img src={effectiveUserAvatar} alt="" /> : <User size={18} color="var(--c-text)" />}
+                                    </div>
+                                    <div className="chat-offline-label">你 · 待发</div>
+                                    <div className="chat-offline-pending-photo">
+                                        <img src={pendingOfflineUserImage.dataUrl} alt={pendingOfflineUserImage.label || "待发照片"} loading="lazy" />
+                                        <button
+                                            type="button"
+                                            className="chat-offline-pending-photo-x"
+                                            aria-label="撤回待发照片"
+                                            onClick={() => setPendingOfflineUserImage(null)}
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                         {(pendingOfflineUserText || isOfflineGenerating) && (
                             <div className="chat-offline-turn">
                                 <div className="chat-offline-entry" data-role="user" style={pendingOfflineUserText ? undefined : { display: "none" }}>
@@ -7347,9 +7375,11 @@ export function ChatRoom({ session, onBack, onDeleted, onUserMessageSent, contac
                 <PhotoInputModal
                     onSend={(desc, imageDataUrl) => {
                         setRichModal(null);
-                        // 线下模式：照片直接插入当前线下轮次，作为 user 消息让她真的看到画面。
+                        // 线下模式：照片先存进待发队列，不立即生成回复；
+                        // 用户接着打字发送时，图和文字一起发，她才看到并回复（更像真微信）。
                         if (offlineMode && imageDataUrl) {
-                            handleOfflineSend("", { userImage: { dataUrl: imageDataUrl, label: desc || "" } });
+                            setPendingOfflineUserImage({ dataUrl: imageDataUrl, label: desc || "" });
+                            showChatToast("照片已备好，接着打字发给她");
                             return;
                         }
                         sendRichMessage("image", { label: desc }, "", imageDataUrl);
