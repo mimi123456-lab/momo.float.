@@ -861,6 +861,8 @@ export async function sendLLMStreamRequest(
         followUpCount?: number;
         debugSessionId?: string;
         signal?: AbortSignal;
+        /** 单次最大输出 token：按调用覆盖预设值（线下/剧情长文防截断用） */
+        maxTokens?: number;
     },
     callbacks?: ChatCompletionStreamCallbacks,
 ): Promise<ChatCompletionStreamResult> {
@@ -876,7 +878,9 @@ export async function sendLLMStreamRequest(
         },
     } : undefined;
     const requestMessages = toLlmRequestMessages(afterPlugins.messages);
-    const request = buildProviderRequest(config, effectivePreset, requestMessages, { stream: true });
+    // 线下/剧情长文：用户没设 maxTokens 时给保底大值，防止模型默认上限把正文截断
+    const effectiveMaxTokens = options?.maxTokens ?? (preset?.openai_max_tokens && preset.openai_max_tokens > 0 ? undefined : 4096);
+    const request = buildProviderRequest(config, effectivePreset, requestMessages, { stream: true, maxTokens: effectiveMaxTokens });
     publishDebugPromptSnapshot({ request, config, preset: effectivePreset, meta, options, requestKind: "completion" });
     const llmAbort = new AbortController();
     // 中转网关长文/亲密文生成时回传很慢，按中转站要求：前端永不主动超时。
