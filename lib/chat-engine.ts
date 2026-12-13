@@ -2386,9 +2386,10 @@ export async function buildChatPromptMessages(
     // 视觉兜底：历史拼装、预算裁剪、双路径分支任何一层把图片弄丢时，
     // 最近 N 张用户图片仍要作为真正的 image part 送到模型；
     // 否则角色只看到 [照片:...] 的文字占位，表现就是「开了识图还是看不到」。
-    // 视觉兜底只在线上聊天执行：线下模式共用同一个 session.id，
-    // loadChatMessages 会捞到线上发的照片，绝不能塞进线下提示词。
-    if (config.enableImageRecognition === true && !isOfflineMode) {
+    // 视觉兜底：线上聊天和线下模式都执行。
+    // 线下模式从 promptHistory（当前线下轮次）捞图片——刚发的照片就在这里；
+    // 不从 loadChatMessages（线上历史）捞，避免线上历史照片混进线下提示词。
+    if (config.enableImageRecognition === true) {
         const hasImagePart = llmMessages.some(message => Array.isArray(message.content)
             && message.content.some(part => part.type === "image_url"));
         const visionLimit = resolveVisionImagePromptLimit(session);
@@ -2404,7 +2405,9 @@ export async function buildChatPromptMessages(
             let attachable = promptHistory
                 .filter(message => message.role === "user" && Boolean(resolveVisionUrl(message)))
                 .slice(-visionLimit);
-            if (attachable.length === 0) {
+            // 线上模式才 fallback 到 loadChatMessages；线下模式只用 promptHistory 的图片
+            // （线上历史照片绝不能塞进线下提示词）。
+            if (attachable.length === 0 && !isOfflineMode) {
                 // 短期记忆摘要/预算裁剪可能把图片消息整条换掉了；直接回原始会话记录捞，
                 // 保证「用户刚发的图」不会因为记忆整理而消失。
                 const stored = loadChatMessages(session.id)

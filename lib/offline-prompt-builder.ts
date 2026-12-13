@@ -46,7 +46,7 @@ export function buildOfflinePromptHistory(
                 content: turn.userContent,
                 status: "sent",
                 createdAt: userAt,
-                ...(turn.userImageDataUrl ? { mediaUrl: turn.userImageDataUrl } : {}),
+                ...(turn.userImageDataUrl ? { mediaType: "image" as const, mediaUrl: turn.userImageDataUrl, mediaData: { label: turn.userImageLabel || "" } } : {}),
             });
         }
         history.push({
@@ -67,7 +67,7 @@ export function buildOfflinePromptHistory(
             content: pendingUserContent.trim(),
             status: "sent",
             createdAt: new Date().toISOString(),
-            ...(pendingUserImage?.dataUrl ? { mediaUrl: pendingUserImage.dataUrl } : {}),
+            ...(pendingUserImage?.dataUrl ? { mediaType: "image" as const, mediaUrl: pendingUserImage.dataUrl, mediaData: { label: pendingUserImage.label || "" } } : {}),
         });
     }
     return history;
