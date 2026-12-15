@@ -1262,6 +1262,8 @@ export function resolveBinding(
         voiceConfigId: global.voiceConfigId,
         presetId: global.presetId,
         offlinePresetId: global.offlinePresetId,
+        offlineApiConfigId: global.offlineApiConfigId,
+        offlineWorldBookIds: global.offlineWorldBookIds ? [...global.offlineWorldBookIds] : undefined,
         userIdentityId: global.userIdentityId,
         worldBookIds: global.worldBookIds ? [...global.worldBookIds] : undefined,
         regexIds: global.regexIds ? [...global.regexIds] : undefined,
@@ -1273,6 +1275,8 @@ export function resolveBinding(
         if (includeVoice && slot.voiceConfigId) resolved.voiceConfigId = slot.voiceConfigId;
         if (slot.presetId) resolved.presetId = slot.presetId;
         if (slot.offlinePresetId) resolved.offlinePresetId = slot.offlinePresetId;
+        if (slot.offlineApiConfigId) resolved.offlineApiConfigId = slot.offlineApiConfigId;
+        if (slot.offlineWorldBookIds && slot.offlineWorldBookIds.length > 0) resolved.offlineWorldBookIds = [...slot.offlineWorldBookIds];
         if (slot.userIdentityId) resolved.userIdentityId = slot.userIdentityId;
         if (slot.worldBookIds && slot.worldBookIds.length > 0) resolved.worldBookIds = [...slot.worldBookIds];
         if (slot.regexIds && slot.regexIds.length > 0) resolved.regexIds = [...slot.regexIds];
