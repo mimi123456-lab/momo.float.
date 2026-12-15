@@ -69,7 +69,7 @@ import type { Character } from "@/lib/character-types";
 
 type Level = "global" | "app-list" | "character" | "app";
 type AppBindingScope = "global" | "character";
-type SingleBindingField = "apiConfigId" | "imageConfigId" | "voiceConfigId" | "presetId" | "userIdentityId";
+type SingleBindingField = "apiConfigId" | "imageConfigId" | "voiceConfigId" | "presetId" | "userIdentityId" | "offlinePresetId";
 type MultiBindingField = "worldBookIds" | "regexIds";
 type BindingField = SingleBindingField | MultiBindingField;
 type AuxBindingField = "memorySummaryApiConfigId" | "embeddingApiConfigId" | "mascotApiConfigId" | "reasoningTranslateApiConfigId" | "qaApiConfigId";
@@ -79,6 +79,7 @@ const BINDING_FIELD_VISUALS: Record<BindingField, { icon: LucideIcon; color: str
     imageConfigId: { icon: ImageIcon, color: BINDING_ACCENTS.embedding },
     voiceConfigId: { icon: Mic, color: BINDING_ACCENTS.voice },
     presetId: { icon: Layers, color: BINDING_ACCENTS.preset },
+    offlinePresetId: { icon: Layers, color: BINDING_ACCENTS.preset },
     worldBookIds: { icon: BookOpen, color: BINDING_ACCENTS.worldBook },
     regexIds: { icon: Asterisk, color: BINDING_ACCENTS.regex },
     userIdentityId: { icon: User, color: BINDING_ACCENTS.identity },
@@ -194,6 +195,7 @@ export function BindingManager() {
             if (s.imageConfigId && !validSets.image.has(s.imageConfigId)) { s.imageConfigId = undefined; changed = true; }
             if (s.voiceConfigId && !validSets.voice.has(s.voiceConfigId)) { s.voiceConfigId = undefined; changed = true; }
             if (s.presetId && !validSets.preset.has(s.presetId)) { s.presetId = undefined; changed = true; }
+            if (s.offlinePresetId && !validSets.preset.has(s.offlinePresetId)) { s.offlinePresetId = undefined; changed = true; }
             if (s.userIdentityId && !validSets.identity.has(s.userIdentityId)) { s.userIdentityId = undefined; changed = true; }
             if (s.worldBookIds) {
                 const f = s.worldBookIds.filter(id => validSets.wb.has(id));
@@ -362,6 +364,7 @@ export function BindingManager() {
         if (slot.imageConfigId) target.imageConfigId = slot.imageConfigId;
         if (slot.voiceConfigId) target.voiceConfigId = slot.voiceConfigId;
         if (slot.presetId) target.presetId = slot.presetId;
+        if (slot.offlinePresetId) target.offlinePresetId = slot.offlinePresetId;
         if (slot.userIdentityId) target.userIdentityId = slot.userIdentityId;
         if (slot.worldBookIds && slot.worldBookIds.length > 0) target.worldBookIds = [...slot.worldBookIds];
         if (slot.regexIds && slot.regexIds.length > 0) target.regexIds = [...slot.regexIds];
@@ -401,6 +404,7 @@ export function BindingManager() {
         if (slot.apiConfigId) count++;
         if (slot.imageConfigId) count++;
         if (slot.presetId) count++;
+        if (slot.offlinePresetId) count++;
         if (slot.userIdentityId) count++;
         if (slot.worldBookIds && slot.worldBookIds.length > 0) count++;
         if ((!appId || canBindRegexInApp(appId)) && slot.regexIds && slot.regexIds.length > 0) count++;
@@ -415,6 +419,7 @@ export function BindingManager() {
             binding.defaults.imageConfigId ||
             binding.defaults.voiceConfigId ||
             binding.defaults.presetId ||
+            binding.defaults.offlinePresetId ||
             binding.defaults.userIdentityId ||
             (binding.defaults.worldBookIds && binding.defaults.worldBookIds.length > 0) ||
             (binding.defaults.regexIds && binding.defaults.regexIds.length > 0) ||
@@ -464,6 +469,7 @@ export function BindingManager() {
             case "imageConfigId": return "生图 API";
             case "voiceConfigId": return "语音 API";
             case "presetId": return "预设";
+            case "offlinePresetId": return "线下专用预设";
             case "userIdentityId": return "用户身份";
             case "worldBookIds": return "世界书";
             case "regexIds": return "正则规则";
@@ -476,6 +482,7 @@ export function BindingManager() {
             case "imageConfigId": return "图片生成 API 方案";
             case "voiceConfigId": return "语音合成 API 方案";
             case "presetId": return "提示词预设";
+            case "offlinePresetId": return "线下/剧情模式专用预设；留空 = 跟随上方预设";
             case "userIdentityId": return "用户身份";
             case "worldBookIds": return "启用的世界书";
             case "regexIds": return "启用的正则规则";
@@ -511,6 +518,7 @@ export function BindingManager() {
             case "voiceConfigId":
                 return voiceConfigs.map(c => ({ id: c.id, name: c.name || c.provider }));
             case "presetId":
+            case "offlinePresetId":
                 return presets.map(p => ({ id: p.id, name: p.name }));
             case "userIdentityId":
                 return identities.map(i => ({ id: i.id, name: i.name }));
@@ -615,7 +623,7 @@ export function BindingManager() {
         slot: BindingSlot,
         emptyText: string,
         onOpenField: (field: BindingField) => void,
-        options?: { includeRegex?: boolean; includeVoice?: boolean },
+        options?: { includeRegex?: boolean; includeVoice?: boolean; showOfflinePreset?: boolean },
     ) => {
         const primaryFields: BindingField[] = options?.includeVoice === false
             ? ["apiConfigId", "imageConfigId"]
@@ -623,6 +631,7 @@ export function BindingManager() {
         const compactFields: BindingField[] = options?.includeRegex === false
             ? ["presetId", "worldBookIds"]
             : ["presetId", "worldBookIds", "regexIds"];
+        const offlinePresetField: BindingField[] = options?.showOfflinePreset ? ["offlinePresetId"] : [];
         const renderBindingCard = (field: BindingField, variant: "large" | "small" | "wide") => {
             const display = getSlotFieldDisplay(slot, field, emptyText);
             const valueClassName = [
@@ -663,6 +672,7 @@ export function BindingManager() {
                 <div className="binding-global-compact-row" data-count={compactFields.length}>
                     {compactFields.map(field => renderBindingCard(field, "small"))}
                 </div>
+                {offlinePresetField.map(field => renderBindingCard(field, "wide"))}
                 {renderBindingCard("userIdentityId", "wide")}
             </div>
         );
@@ -673,7 +683,7 @@ export function BindingManager() {
     );
 
     const renderCharacterSlotCards = () => (
-        renderBindingSlotCards(currentSlot, inheritLabel, setActiveSlotSheetField)
+        renderBindingSlotCards(currentSlot, inheritLabel, setActiveSlotSheetField, { showOfflinePreset: true })
     );
 
     // 全局层不允许"未设置"的四项（文本/生图/预设/身份）：留空只会触发静默兜底，

@@ -1955,6 +1955,13 @@ export async function buildChatPromptMessages(
     const presets = loadPresets();
     let preset = activeSlot.presetId ? presets.find(p => p.id === activeSlot.presetId) || null : null;
     if (!preset) preset = presets.find(p => p.builtIn) ?? null;
+    // 线下/剧情模式：如果绑定配置里单独设了「线下专用预设」，覆盖默认预设。
+    // 只对 chat + offline 生效，其他 App（剧情/漫卷/……）各自有自己的绑定槽，不走这里。
+    const isOfflineRequest = resolvedAppId === "chat" && options?.appTags?.includes("offline") === true;
+    if (isOfflineRequest && activeSlot.offlinePresetId) {
+        const offlinePreset = presets.find(p => p.id === activeSlot.offlinePresetId);
+        if (offlinePreset) preset = offlinePreset;
+    }
     const promptProfile = options?.promptProfile;
     if (preset && promptProfile) {
         preset = applyCustomPromptProfileToPreset(preset, promptProfile);

@@ -414,6 +414,9 @@ export type BindingSlot = {
     imageConfigId?: string;
     voiceConfigId?: string;
     presetId?: string;
+    /** 线下/剧情模式专用预设 ID。留空 = 跟随 presetId。
+     *  只在 chat 且 appTags 含 offline 时生效，其他 App 不受影响。 */
+    offlinePresetId?: string;
     userIdentityId?: string;
     worldBookIds?: string[];
     regexIds?: string[];
