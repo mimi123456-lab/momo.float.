@@ -1534,6 +1534,32 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                             </label>
                                                         </div>
                                                         <div className="flex flex-col gap-2 col-span-full">
+                                                            <label className="ui-slider-label">线下自定义思考指令</label>
+                                                            <textarea
+                                                                rows={4}
+                                                                value={preset.offline_thinking_instruction || ""}
+                                                                onChange={(e) => updatePreset(preset.id, { offline_thinking_instruction: e.target.value })}
+                                                                placeholder={"回复前先在心里按这个顺序想一遍：\n1. 她此刻的心情和状态……\n2. 用户这句话的意图……\n3. 应该用什么语气回……"}
+                                                                className="ui-input"
+                                                            />
+                                                            <div className="ui-slider-hint">
+                                                                只对线下模式生效。留空 = 不注入。模型在写回复前会先按你写的思路内部想一遍，再出正文（不会把思考过程直接写进对话）。
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex flex-col gap-2 col-span-full">
+                                                            <label className="ui-slider-label">线上自定义思考指令</label>
+                                                            <textarea
+                                                                rows={4}
+                                                                value={preset.online_thinking_instruction || ""}
+                                                                onChange={(e) => updatePreset(preset.id, { online_thinking_instruction: e.target.value })}
+                                                                placeholder={"回复前先在心里按这个顺序想一遍：\n1. 用户现在是什么情绪……\n2. 我作为她会怎么想……\n3. 回得太短/太长的风险……"}
+                                                                className="ui-input"
+                                                            />
+                                                            <div className="ui-slider-hint">
+                                                                只对线上模式生效。留空 = 不注入。模型在写回复前会先按你写的思路内部想一遍，再出正文。
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex flex-col gap-2 col-span-full">
                                                             <label className="ui-slider-label">剔除文本（一行一个）</label>
                                                             <textarea
                                                                 rows={3}

@@ -120,6 +120,11 @@ export type PresetConfig = SettingItemMeta & {
     online_thinking_enabled?: boolean;
     /** 线下模式是否启用思维链标签解析（默认关；关 = 走模型原生 reasoning） */
     offline_thinking_enabled?: boolean;
+    /** 线下模式「自定义思考指令」：每次回复前，模型先按这段指令在心里想一遍再出正文。
+     *  留空 = 不注入。内容是你写的思考套路，例如「先判断我的心情、再判断用户意图、最后决定怎么回应」。 */
+    offline_thinking_instruction?: string;
+    /** 线上模式「自定义思考指令」：同上，作用于线上聊天。 */
+    online_thinking_instruction?: string;
     /** 模型回复中直接剔除的文本片段列表（字面量删除，不走正则）：如 <思考结束> 等残留标签，
      *  生成时即删除，不进入消息、不进入发给模型的记录。 */
     strip_texts?: string[];

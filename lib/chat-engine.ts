@@ -2131,6 +2131,24 @@ export async function buildChatPromptMessages(
         offlineSummaryTag: preset?.story_summary_tag?.trim() || "summary",
         nativeToolHistory: usesNativeActions,
     });
+    // 自定义思考指令：用户写的思考套路，模型回复前先在心里按此想一遍再出正文。
+    // 留空不注入；只对当前模式（线上/线下）生效，互不影响。
+    const thinkingInstruction = (isOfflineMode
+        ? preset?.offline_thinking_instruction
+        : preset?.online_thinking_instruction)?.trim();
+    if (thinkingInstruction) {
+        llmMessages.push({
+            role: "system",
+            content: [
+                "## 回复前的思考（强制）",
+                "在输出正文之前，先在心里完整按以下思路想一遍；想完再写回复。",
+                "不要把这段思考过程原样输出到对话里，它只是你的内部套路。",
+                "",
+                thinkingInstruction,
+            ].join("\n"),
+        });
+    }
+
     // 线下模式专用文风：只在线下请求里追加，线上/剧情不受影响。
     if (isOfflineMode) {
         const offlineStyle = loadOfflineStylePrompt().trim();

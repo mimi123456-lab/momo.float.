@@ -361,6 +361,8 @@ export function parsePresetFromJson(text: string, fallbackName: string = "导入
         if (typeof obj.online_thinking_tag === "string") preset.online_thinking_tag = obj.online_thinking_tag;
         if (typeof obj.online_thinking_enabled === "boolean") preset.online_thinking_enabled = obj.online_thinking_enabled;
         if (typeof obj.offline_thinking_enabled === "boolean") preset.offline_thinking_enabled = obj.offline_thinking_enabled;
+        if (typeof obj.offline_thinking_instruction === "string") preset.offline_thinking_instruction = obj.offline_thinking_instruction;
+        if (typeof obj.online_thinking_instruction === "string") preset.online_thinking_instruction = obj.online_thinking_instruction;
         if (Array.isArray(obj.strip_texts)) {
             preset.strip_texts = obj.strip_texts.filter((item: unknown): item is string => typeof item === "string");
         }
