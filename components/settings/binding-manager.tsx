@@ -181,6 +181,10 @@ export function BindingManager() {
     // Auto-clean stale binding IDs when resource lists change
     useEffect(() => {
         if (!isLoaded) return;
+        // 竞态保护：如果预设/世界书/API 列表还没加载完，不要清理绑定 ID。
+        // 否则会把「刚设好但列表还没拉到」的 ID 误判为悬空，清掉还存盘。
+        // 只要任意一个关键列表为空，就跳过本轮清理（等加载完成后会再跑一次）。
+        if (presets.length === 0 || worldBooks.length === 0 || apiConfigs.length === 0) return;
         const validSets = {
             api: new Set(apiConfigs.map(c => c.id)),
             image: new Set(imageSettings ? getImageGenerationBindingOptions(imageSettings).map(option => option.id) : []),
